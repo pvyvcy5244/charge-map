@@ -162,8 +162,8 @@ print(collections.Counter(re.search('SA|PA|$',a[0])[0] for a in sap),collections
 # 高速の名前の札を置く点。同じ名前どうしを、段階ごとに一定の距離以上あける
 import pyarrow.parquet as pq,shapely,unicodedata
 P=collections.defaultdict(list)
-for r in pq.read_table('osm/mw.parquet',columns=['subclass','names','routes','geometry']).to_pylist():
-    if r['subclass']=='link': continue
+for r in pq.read_table('osm/mw.parquet',columns=['subclass','names','routes','road_flags','geometry']).to_pylist():
+    if r['subclass']=='link' or any('is_under_construction' in (z.get('values') or []) for z in r['road_flags'] or []): continue
     n=road(unicodedata.normalize('NFKC',(r['names'] or {}).get('primary') or '').strip())
     if not n or not re.search('高速|自動車道|道路|バイパス|国道|線|ライン',n) or re.search('出口|入口|出入口|一般国道',n) or (n.endswith('線') and '高速' not in n): continue
     f=[re.split('[;,]',x.get('ref') or '')[0] for x in r['routes'] or []];f=next((x for x in f if re.fullmatch(r'[EC]\d+A?',x)),next((x for x in f if x),''))

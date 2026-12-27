@@ -7,7 +7,7 @@ const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
 const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所' };
-const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => n !== 'chademo')); // チャデモは最初は出さない
+const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => n !== 'chademo' && n !== 'entrances')); // チャデモ、高速入口、高速の名前（names）は最初は出さない
 let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [] };
 
 const toast = text => {
@@ -89,7 +89,7 @@ const renderList = () => {
 };
 const renderChips = () => {
   $('chips').innerHTML = Object.keys(NET).map(n => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${NET[n][0]} ${stations.filter(s => s.network === n && usable(s)).length}</button>`).join('')
-    + Object.keys(ROAD).map(n => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${ROAD[n]}</button>`).join('');
+    + Object.entries({ ...ROAD, names: '高速の名前' }).map(([n, label]) => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${label}</button>`).join('');
 };
 $('when').innerHTML = '<option value="">時間: 指定なし</option><option value="now">いま使える</option><option value="all">24時間</option>'
   + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h}:00に使える</option>`).join('');
@@ -429,7 +429,7 @@ function addStations() {
     map.addSource(n, { type: 'geojson', data: roadData(n) });
   }
   const roadLayer = (id, source, minzoom, named, filter) => map.addLayer({ id, type: 'symbol', source, minzoom, ...(filter && { filter }),
-    layout: { 'icon-image': 'sign-' + source, 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-padding': 0, 'icon-allow-overlap': source === 'sapa' ? ['step', ['zoom'], false, 11, true] : false, 'text-field': inTurn(named, ['get', 'label']), 'text-font': font, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true, 'text-max-width': 9 },
+    layout: { 'icon-image': 'sign-' + source, 'icon-size': source === 'entrances' ? ['interpolate', ['linear'], ['zoom'], 10.5, .55, 12, .7, 14, 1] : ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-padding': 0, 'icon-allow-overlap': source === 'sapa' ? ['step', ['zoom'], false, 11, true] : false, 'text-field': inTurn(named, ['get', 'label']), 'text-font': font, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true, 'text-max-width': 9 },
     paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
   GREENS.forEach((c, i) => { if (!map.hasImage('way-' + i)) map.addImage('way-' + i, plate(c[2]), { pixelRatio: 2, stretchX: [[14, 18]], stretchY: [[14, 18]], content: [8, 6, 24, 26] }); });
   map.addSource('names', { type: 'geojson', data: nameData() });
@@ -458,6 +458,7 @@ const ROAD_PIN = { 'sights-pin': 'sights', 'best-pin': 'best', 'entrances-pin': 
 function applyFilter() {
   for (const n in NET) for (const l of ['-cluster', '-pin'])
     if (map.getLayer(n + l)) map.setLayoutProperty(n + l, 'visibility', on.has(n) ? 'visible' : 'none');
+  for (let i = 0; i < 5; i++) if (map.getLayer('way-name-' + i)) map.setLayoutProperty('way-name-' + i, 'visibility', on.has('names') ? 'visible' : 'none');
   for (const l in ROAD_PIN) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on.has(ROAD_PIN[l]) ? 'visible' : 'none');
 }
 const HIT = [...Object.keys(NET).flatMap(n => [n + '-cluster', n + '-pin']), ...Object.keys(ROAD_PIN)];

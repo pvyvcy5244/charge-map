@@ -148,7 +148,7 @@ const areaOf = s => (s.address.match(/^(?:.{2,3}[都道府県])?(.+?[市区町�
 // ── 写真 ──（Wikimedia Commons。photos.json は最初にカードを開いたときに読む）
 let photos = null;
 const photoKey = x => x.network ? 'c|' + x.id : x.kind === 'spot' ? 's|' + x.name : x.kind === 'sapa' ? 'a|' + x.photo : '';
-const photoBox = (x, query) => `<div id="photo" data-key="${esc(photoKey(x))}"></div><a id="more-photos" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}" target="_blank" rel="noopener">${x.network ? '充電場所の写真' : '写真'}をGoogleマップで見る</a>`;
+const photoBox = (x, query) => `<div id="photo" data-key="${esc(photoKey(x))}"></div><a id="more-photos" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}" target="_blank" rel="noopener">${x.network ? '空き状況・写真' : '写真'}をGoogleマップで見る</a>`;
 async function showPhoto(charger) {
   const box = $('photo'); if (!box || !box.dataset.key) return;
   photos ||= fetch('photos.json').then(r => r.ok ? r.json() : Promise.reject(r.status));

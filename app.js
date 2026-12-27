@@ -8,7 +8,7 @@ const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
 const ROAD = { sapa: 'SA・PA', entrances: '高速入口' };
 const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)]);
-let when = '', stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, searching = false, roads = { sapa: [], entrances: [] };
+let when = '', stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [] };
 
 const toast = text => {
   $('toast').textContent = text; $('toast').hidden = false;
@@ -164,7 +164,7 @@ const readRoads = data => {
 
 // ── 経路の比較（Valhalla の公開サーバー。渋滞は含まない） ──
 const routeBox = () => '<button id="calc">所要時間と料金を比べる</button><div id="routes"></div>';
-const clearRoutes = () => { routes = []; searching = false; routeIndex = 0; drawRoutes(); };
+const clearRoutes = () => { routes = []; routeIndex = 0; drawRoutes(); };
 const decode = text => { // Valhalla は小数6桁の polyline
   const out = []; let i = 0, lat = 0, lng = 0;
   const next = () => { let b, shift = 0, v = 0; do { b = text.charCodeAt(i++) - 63; v |= (b & 31) << shift; shift += 5; } while (b >= 32); return v & 1 ? ~(v >> 1) : v >> 1; };
@@ -233,45 +233,60 @@ async function findRoutes() {
   button.disabled = false; button.textContent = failed ? 'もう一度計算する' : '計算し直す';
   if (failed) { toast('経路を計算できませんでした。混雑しているか、車で行けない場所の可能性があります。'); return; }
   const best = list[0], mine = routes = list.sort((a, b) => a.time - b.time); routeIndex = 0;
-  searching = best.toll; showRoutes(); fitRoutes();
+  showRoutes(); fitRoutes();
   for (const r of [...mine]) { await addToll(r); if (routes !== mine) return; showRoutes(); }
-  if (!best.toll) return;
-  await findCheap(from, to, mine, best).catch(() => {});
-  if (routes !== mine) return;
-  searching = false; showRoutes();
+  // 安い高速・1社だけは、ボタンを押したときだけ探す
+  if (best.toll && best.fee) { mine.more = { from, to, best, pool: null, busy: '', done: {}, notes: [] }; showRoutes(); }
 }
-// 高速を使う経路のなかで安いものと、1つの会社だけで行けるものを探す。
-// 料金を控えめにした経路と、ほかの会社の道路を避けた経路を候補にして、実際の料金で比べる。
-async function findCheap(from, to, mine, best) {
-  if (!best.toll || !best.fee) return;
-  const free = mine.find(r => !r.toll); // 早い順に並んでいる
-  const pool = mine.filter(r => r.toll && r.fee), stale = () => routes !== mine;
+const SEEK = { cheap: '安い高速を探す', single: '1社だけの高速を探す' };
+// 料金を控えめにした経路と、ほかの会社の道路を避けた経路を候補にして、実際の料金で比べる。候補は2つの検索で使い回す。
+async function seek(kind) {
+  const mine = routes, more = mine.more, stale = () => routes !== mine;
+  if (!more || more.busy) return;
+  const { from, to, best } = more, free = mine.find(r => !r.toll); // 早い順に並んでいる
+  more.busy = kind; showRoutes();
+  const pool = more.pool ||= mine.filter(r => r.toll && r.fee);
+  let failed = false;
   const attempt = async (options, avoid) => {
-    const [r] = await ask(from, to, options, { avoid }).catch(() => []);
-    if (!r || stale()) return null;
+    let r; try { [r] = await ask(from, to, options, { avoid }); } catch (e) { failed ||= e.message !== '400'; return null; } // 400 は経路なし
+    if (stale()) return null;
     const twin = pool.find(x => same(x, r)); if (twin) return twin;
-    await addToll(r); if (r.toll && r.fee) pool.push(r);
-    return r.toll && r.fee ? r : null;
+    await addToll(r); if (r.toll && !r.fee) failed = true;
+    if (!r.toll || !r.fee) return null;
+    pool.push(r); return r;
   };
-  for (const use_tolls of [.45, .38]) { await attempt({ use_highways: 1, use_tolls }); if (stale()) return; }
-  if (best.fee.companies.length > 1) for (const company of best.fee.companies.slice(0, 2)) {
-    let avoid = [], r = best;
-    for (let i = 0; i < 5 && r && r.time < best.time * 1.5; i++) {
-      const more = otherCompanies(r.trace.edges, r.trace.line, company); if (!more.length) break;
-      avoid = [...avoid, ...more].slice(-50); // サーバーの上限
-      r = await attempt({ use_highways: 1, use_tolls: .8 }, avoid); if (stale()) return;
+  if (kind === 'cheap') for (const use_tolls of [.45, .38]) { await attempt({ use_highways: 1, use_tolls }); if (stale()) return; }
+  if (!more.companies && best.fee.companies.length > 1) {
+    for (const company of best.fee.companies.slice(0, 2)) {
+      let avoid = [], r = best;
+      for (let i = 0; i < 5 && r && r.time < best.time * 1.5; i++) {
+        const next = otherCompanies(r.trace.edges, r.trace.line, company); if (!next.length) break;
+        avoid = [...avoid, ...next].slice(-50); // サーバーの上限
+        r = await attempt({ use_highways: 1, use_tolls: .8 }, avoid); if (stale()) return;
+      }
     }
+    more.companies = !failed;
   }
   // 高速をほとんど使わない、遠回りすぎる、無料の道と時間が変わらない、料金が一部不明、のどれかなら勧めない
-  const good = pool.filter(r => r.fee.items.length && !r.fee.missing.length && !r.ferry === !best.ferry
-    && r.fee.km > r.km * .35 && r.time < best.time * 1.5 && (!free || r.time < free.time * .85)).sort((a, b) => a.fee.yen - b.fee.yen || a.time - b.time);
-  const cheap = good[0], single = good.find(r => r.fee.companies.length === 1), current = routes[routeIndex];
-  const put = (r, name) => { if (mine.includes(r)) r.name += '・' + name; else { r.name = name; mine.push(r); } };
-  if (cheap) put(cheap, '安い高速');
-  if (single) put(single, single.fee.companies[0] + 'だけ');
-  if (!single && best.fee.companies.length > 1) mine.note = '1つの会社の高速だけで行ける、ほどよい経路は見つかりませんでした。';
-  mine.sort((a, b) => a.time - b.time); routeIndex = mine.indexOf(current);
+  const found = pool.filter(r => r.fee.items.length && !r.fee.missing.length && !r.ferry === !best.ferry
+    && r.fee.km > r.km * .35 && r.time < best.time * 1.5 && (!free || r.time < free.time * .85) && (kind === 'cheap' || r.fee.companies.length === 1))
+    .sort((a, b) => a.fee.yen - b.fee.yen || a.time - b.time)[0];
+  more.busy = '';
+  if (failed && !found) { showRoutes(); toast('検索が途中で失敗しました。少し待ってから、もう一度お試しください。'); return; }
+  more.done[kind] = true;
+  if (found) {
+    const name = kind === 'cheap' ? '安い高速' : found.fee.companies[0] + 'だけ';
+    if (mine.includes(found)) found.name += '・' + name; else { found.name = name; mine.push(found); }
+    mine.sort((a, b) => a.time - b.time); routeIndex = mine.indexOf(found);
+  } else more.notes.push(kind === 'cheap' ? 'ほどよい安い高速ルートは見つかりませんでした。' : '1社の高速だけで行ける、ほどよいルートは見つかりませんでした。');
+  showRoutes();
+  if (found) $('routes').querySelector(`[data-route="${routeIndex}"]`).scrollIntoView({ block: 'nearest' });
 }
+const seekBox = more => {
+  if (!more) return '';
+  const kinds = Object.keys(SEEK).filter(k => !more.done[k] && (k === 'cheap' || more.best.fee.companies.length > 1));
+  return `<div class="seek">${kinds.map(k => `<button data-seek="${k}"${more.busy ? ' disabled' : ''}>${more.busy === k ? '探しています…' : SEEK[k]}</button>`).join('')}</div>${more.notes.map(n => `<p class="wait">${n}</p>`).join('')}`;
+};
 const minutes = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + '分' : Math.floor(m / 60) + '時間' + (m % 60 ? m % 60 + '分' : ''); };
 const feeDetail = r => !r?.toll || !r.fee ? '' : `<div class="box"><dl>${r.fee.items.map(i => `<dt>${i.name}</dt><dd>約${price(i.yen)}</dd>`).join('')}${r.fee.missing.map(n => `<dt>${esc(n)}</dt><dd>計算対象外</dd>`).join('')}</dl></div>
   <small>ETC・普通車の通常料金をもとにした概算です。休日・深夜などの割引や乗継割引は含みません。正確な額は<a href="https://www.driveplaza.com/dp/SearchTop" target="_blank" rel="noopener">ドラぷら</a>などで確認してください。</small>`;
@@ -279,8 +294,8 @@ function showRoutes() {
   $('routes').innerHTML = routes.map((r, i) => {
     const at = new Date(Date.now() + r.time * 1000), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
     return `<button data-route="${i}" aria-pressed="${i === routeIndex}"><b>${minutes(r.time)}</b><span>${r.name}</span><small>${days ? (days === 1 ? '翌日 ' : days + '日後 ') : ''}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 着</small><small>${r.km.toFixed(r.km < 10 ? 1 : 0)} km ・ ${r.toll ? '有料道路あり' : '有料道路なし'}</small><small class="fee">${feeText(r)}${r.ferry ? "（フェリー代は別）" : ""}</small>${selected && openAt(selected, at) === false ? '<small class="warn">到着時は営業時間外です</small>' : ''}</button>`;
-  }).join('') + feeDetail(routes[routeIndex]) + (searching ? '<p class="wait">安い高速ルートを探しています…</p>' : '') + `<small style="margin-top:8px">渋滞と充電時間を含まない目安です。同じ道になった経路は1件にまとめています。${routes.note || ''}</small>`;
-  $('routes').onclick = e => { const b = e.target.closest('button'); if (!b) return; routeIndex = +b.dataset.route; showRoutes(); $('routes').querySelector(`[data-route="${routeIndex}"]`).focus({ preventScroll: true }); };
+  }).join('') + seekBox(routes.more) + feeDetail(routes[routeIndex]) + `<small style="margin-top:8px">渋滞と充電時間を含まない目安です。同じ道になった経路は1件にまとめています。</small>`;
+  $('routes').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.seek) { seek(b.dataset.seek); return; } routeIndex = +b.dataset.route; showRoutes(); $('routes').querySelector(`[data-route="${routeIndex}"]`).focus({ preventScroll: true }); };
   drawRoutes();
 }
 function drawRoutes() {

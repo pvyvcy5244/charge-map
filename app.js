@@ -155,6 +155,12 @@ for (const l of HIT) {
 // パネルに隠れる分は map.setPadding で確保済み（fitBounds に渡すと二重に効く）
 const showJapan = options => { map.setPadding(padding()); map.fitBounds(JAPAN, { padding: 8, ...options }); };
 $('japan').onclick = () => showJapan();
+// 渋滞は Google マップの交通状況レイヤーで開く。リンク先は常に表示中の場所に合わせる。
+const updateTraffic = () => {
+  const c = map.getCenter(), zoom = Math.round(map.getZoom()) + 1; // MapLibre は Google より縮尺の数値が1小さい
+  $('traffic').href = `https://www.google.com/maps/@?api=1&map_action=map&center=${c.lat.toFixed(5)},${c.lng.toFixed(5)}&zoom=${zoom}&layer=traffic`;
+};
+map.on('moveend', updateTraffic);
 
 // ── 現在地（青い点・精度の円・追従） ──
 const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, timeout: 15000 }, trackUserLocation: true, fitBoundsOptions: { maxZoom: 14 } });

@@ -145,6 +145,24 @@ $('list').onclick = e => {
 const foodBox = (c, area) => `<div class="go food"><a href="https://www.google.com/maps/search/${encodeURIComponent('レストラン')}/@${c.latitude},${c.longitude},16z" target="_blank" rel="noopener">近くの飲食店</a>${area ? `<a href="https://www.google.com/search?q=${encodeURIComponent('site:tabelog.com ' + area)}" target="_blank" rel="noopener">食べログで探す</a>` : ''}</div>`;
 const areaOf = s => (s.address.match(/^(?:.{2,3}[都道府県])?(.+?[市区町村](?:.+?区)?)/) || [])[1] || '';
 
+// ── 写真 ──（Wikimedia Commons。photos.json は最初にカードを開いたときに読む）
+let photos = null;
+const photoKey = x => x.network ? 'c|' + x.id : x.kind === 'spot' ? 's|' + x.name : x.kind === 'sapa' ? 'a|' + x.photo : '';
+const photoBox = (x, query) => `<div id="photo" data-key="${esc(photoKey(x))}"></div><a id="more-photos" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}" target="_blank" rel="noopener">${x.network ? '充電場所の写真' : '写真'}をGoogleマップで見る</a>`;
+async function showPhoto(charger) {
+  const box = $('photo'); if (!box || !box.dataset.key) return;
+  photos ||= fetch('photos.json').then(r => r.ok ? r.json() : Promise.reject(r.status));
+  let p; try { p = (await photos)[box.dataset.key]; } catch { photos = null; return; }
+  if (!p || !box.isConnected) return;
+  const [path, author, license, small] = p, file = encodeURIComponent(path.slice(3)), base = 'https://upload.wikimedia.org/wikipedia/commons/', dir = path[0] + '/' + path.slice(0, 2) + '/';
+  const img = new Image(); img.alt = $('card').querySelector('h2').textContent + (charger ? 'がある施設の写真' : 'の写真'); img.decoding = 'async';
+  img.onerror = () => box.replaceChildren();
+  img.src = small ? base + dir + file : `${base}thumb/${dir}${file}/960px-${file}`;
+  const note = document.createElement('small');
+  note.innerHTML = `${charger ? '施設の写真（充電器の写真ではありません）。' : ''}<a href="https://commons.wikimedia.org/wiki/File:${file}" target="_blank" rel="noopener">撮影: ${esc(author || '不明')} / ${esc(license)}</a>`;
+  box.replaceChildren(img, note);
+}
+
 // ── 詳細カード ──
 const padding = () => wide.matches ? { left: 380, top: 0, right: 0, bottom: 0 } : { left: 0, top: 0, right: 0, bottom: innerHeight * .46 };
 function select(s, move) {
@@ -154,14 +172,15 @@ function select(s, move) {
   if (!s) return;
   const c = s.coordinate, to = c.latitude + ',' + c.longitude;
   const rows = [['直線距離', here && km(distance(s))], ['最大出力', s.powerKW && s.powerKW + ' kW'], ['充電できる台数', stallText(s) || '情報なし'], ['駐車料金', parkText(s)], ['コネクタ', (s.connectors || []).join(' / ')], ['営業時間', s.hours && s.hours + ({ true: '（いま営業時間内）', false: '（いま営業時間外）' }[openAt(s, new Date())] || '')], ['定休日', s.closed]].filter(r => r[1]);
+  const photo = photoBox(s, s.name + ' ' + s.address);
   $('card').innerHTML = `<div class="top"><h2>${esc(s.name)}</h2><button class="x" id="close" aria-label="閉じる">×</button></div>
     <small>${NET[s.network][1]} ・ ${esc(s.address)}</small>${s.isSuspended ? '<p class="warn">調整中・休止中</p>' : ''}
-    ${viaButton()}${routeBox()}
-    ${goBox(to)}${foodBox(c, areaOf(s))}
+    ${onDest() ? '' : photo}${viaButton()}${routeBox()}
+    ${goBox(to)}${foodBox(c, areaOf(s))}${onDest() ? photo : ''}
     <div class="box"><dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl></div>
     ${s.notes ? `<div class="box"><ul>${s.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}`;
   $('card').scrollTop = 0; setStop('mid'); reopen = () => select(s);
-  bindCard(s.name);
+  bindCard(s.name); showPhoto(true);
   if (move) { document.activeElement?.blur(); map.flyTo({ center: [c.longitude, c.latitude], zoom: 15, padding: padding() }); }
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') closeCard(); });
@@ -227,10 +246,10 @@ function selectPlace(p, move) {
   if (!dest && !p.kind) setDest({ name: p.name, target, open: () => selectPlace(p) }); // 検索・長押しで選んだ場所
   showMarker(onDest() ? null : target);
   $('card').hidden = false; $('finder').hidden = true;
-  const to = target.latitude + ',' + target.longitude;
+  const to = target.latitude + ',' + target.longitude, photo = p.kind && p.kind !== 'entrances' ? photoBox(p, p.name) : '';
   $('card').innerHTML = `<div class="top"><h2>${esc(p.name)}</h2><button class="x" id="close" aria-label="閉じる">×</button></div><small>${p.type || '目的地'}${here ? ' ・ 直線距離 ' + km(distance(p)) : ''}</small>
-    ${viaButton()}${routeBox()}${goBox(to)}${p.kind === 'entrances' ? '' : foodBox(target, p.kind && p.name)}`;
-  $('card').scrollTop = 0; setStop('mid'); reopen = () => selectPlace(p); bindCard(p.name);
+    ${onDest() ? '' : photo}${viaButton()}${routeBox()}${goBox(to)}${p.kind === 'entrances' ? '' : foodBox(target, p.kind && p.name)}${onDest() ? photo : ''}`;
+  $('card').scrollTop = 0; setStop('mid'); reopen = () => selectPlace(p); bindCard(p.name); showPhoto();
   if (move) { document.activeElement?.blur(); map.flyTo({ center: [target.longitude, target.latitude], zoom: 14 }); }
 }
 
@@ -260,7 +279,7 @@ const readSpots = data => {
 const readRoads = data => {
   const at = (lat, lng) => ({ latitude: lat, longitude: lng });
   return {
-    sapa: data.sapa.map(([name, way, lat, lng, road]) => ({ kind: 'sapa', name: name + (way ? `（${way}）` : ''), label: name + (way ? '\n' + way : ''), way, sa: name.endsWith('SA'), coordinate: at(lat, lng), type: name.endsWith('SA') ? 'サービスエリア' : 'パーキングエリア', rows: road ? [['道路', road]] : [] })),
+    sapa: data.sapa.map(([name, way, lat, lng, road]) => ({ kind: 'sapa', photo: name + '|' + lat, name: name + (way ? `（${way}）` : ''), label: name + (way ? '\n' + way : ''), way, sa: name.endsWith('SA'), coordinate: at(lat, lng), type: name.endsWith('SA') ? 'サービスエリア' : 'パーキングエリア', rows: road ? [['道路', road]] : [] })),
     names: data.names || [],
     entrances: data.entrances.map(([name, lat, lng, sure, to]) => ({ kind: 'entrances', name: !name ? '高速入口' : sure ? name + ' 入口' : name + '付近の入口', label: name && sure ? name + ' 入口' : '入口', coordinate: at(lat, lng), type: '高速道路の入口',
       rows: [...to.map(([road, next]) => [road || '高速道路', next ? '次は ' + next : '']), ...(sure === 2 ? [['種類', 'スマートIC（ETC専用）']] : [])] })),

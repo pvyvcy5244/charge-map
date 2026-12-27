@@ -10,6 +10,12 @@
     データを使う場合は同ページの利用規約に従うこと。`tools/build_emp.py` で更新
     - 一覧に緯度経度はないため、国土地理院の住所検索と `tools/positions.json`（[Overture Maps](https://overturemaps.org) などで確認した座標）で補っている
   - 50kW以上のCHAdeMO（関西以外）: [Open Charge Map](https://openchargemap.org) contributors, CC BY 4.0。`tools/build_chademo.py` で抽出。掲載は一部のみ
+- 観光名所: `spots.json`（約600か所）。Overture Maps / © OpenStreetMap contributors（ODbL 1.0。`spots.json` も同じ）から `tools/build_spots.py` で作る
+  - 地図データで名前が多くの言語で登録されている施設を「知られている名所」とみなし、とくに多いものと世界遺産を「おすすめ」にした。抜けていた関西の名所45か所は `tools/spots_extra.json` で補った（位置は国土地理院の地名検索と地図データで確認）
+  - 元データは、Overture の base（infrastructure, land, land_use, water）の `wikidata` がある地物と、buildings の名前が4言語以上ある建物
+- 飲食店: Google マップと食べログ（Google 検索経由）へのリンクのみ。食べログの点数は取り込んでいない
+- 駐車料金: `tools/build_parking.py`。充電会社の記載、supercharge.info の駐車区分、SA・PA・道の駅（無料）、充電器が敷地内にある駐車場の料金の有無（Overture Maps / © OpenStreetMap contributors, ODbL 1.0）の順に採用。わからないスポットは「情報なし」と表示する
+- 台数は設置数。いまの空き状況を配信している公開データはないため表示していない
 - SA・PAと高速入口: `highway.json`。[Overture Maps](https://overturemaps.org) 2026-12-16.0 / © OpenStreetMap contributors（ODbL 1.0）を加工。`highway.json` も ODbL 1.0 で提供する
   - 入口は、一般道から高速の本線まで一方通行をたどって求めた位置（SA・PA内の合流路は除く）。地図上の接続点から名前を確認できないものは「〇〇付近の入口」と表示する
   - 作り直し方: リポジトリの直下で `mkdir osm` のあと `tools/highway/1_download.py seg`・`inf`・`roads`、`2_entrances.py`、`3_names.py` の順に実行（要 pyarrow, shapely）

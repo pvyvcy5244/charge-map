@@ -27,4 +27,10 @@ function openAt(s, date) {
   const m = date.getHours() * 60 + date.getMinutes();
   return r.some(([a, b]) => (a <= m && m < b) || (a <= m + DAY && m + DAY < b));
 }
-if (typeof module !== 'undefined') module.exports = { openRanges, isAllDay, openAt };
+// from〜to のあいだ、ずっと使えるか（30分ごとに確かめる）
+function openThrough(s, from, to) {
+  let known = null;
+  for (let t = +from; t < +to; t += 18e5) { const o = openAt(s, new Date(t)); if (o === false) return false; known ??= o; }
+  return known;
+}
+if (typeof module !== 'undefined') module.exports = { openRanges, isAllDay, openAt, openThrough };

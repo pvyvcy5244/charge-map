@@ -158,3 +158,26 @@ for x in st:
 print('未収録',miss)
 print([i[0] for i in ics if re.search('[(/;]|SA|PA|JCT',i[0])][:40]);print([a for a in sap if len(a[0])>12][:20]);print([a for a in sap if '草津' in a[0] or '吹田' in a[0]],[i for i in ics if i[0] in('吹田','中国吹田','和歌山','南紀白浜','高槻','神戸西')])
 print(collections.Counter(re.search('SA|PA|$',a[0])[0] for a in sap),collections.Counter(a[0]+a[1] for a in sap).most_common(8))
+
+# 高速の名前の札を置く点。同じ名前どうしを、段階ごとに一定の距離以上あける
+import pyarrow.parquet as pq,shapely,unicodedata
+P=collections.defaultdict(list)
+for r in pq.read_table('osm/mw.parquet',columns=['subclass','names','routes','geometry']).to_pylist():
+    if r['subclass']=='link': continue
+    n=road(unicodedata.normalize('NFKC',(r['names'] or {}).get('primary') or '').strip())
+    if not n or not re.search('高速|自動車道|道路|バイパス|国道|線|ライン',n) or re.search('出口|入口|出入口|一般国道',n) or (n.endswith('線') and '高速' not in n): continue
+    f=[re.split('[;,]',x.get('ref') or '')[0] for x in r['routes'] or []];f=next((x for x in f if re.fullmatch(r'[EC]\d+A?',x)),next((x for x in f if x),''))
+    g=shapely.from_wkb(r['geometry']);k=max(1,round(g.length*100/.6))
+    for i in range(k):
+        p=g.interpolate((i+.5)/k,normalized=True);p=(p.x,p.y)
+        if ok(p): P[n].append((p,f))
+tags=[]
+for n,L in sorted(P.items()):
+    L.sort();L=L[len(L)//2:]+L[:len(L)//2];chosen=[]
+    main=collections.Counter(f for _,f in L if f).most_common(1)
+    for z,D_ in enumerate((25000,12000,6000,3500,1600)):
+        for p,f in L:
+            if all(dist(p,q)>=D_ for q,_ in chosen): chosen.append((p,z));tags.append([n,'' if re.search('阪神高速|首都高速|名古屋高速',n) else f or (main[0][0] if main else ''),*(round(v,4) for v in R(p)),z])
+s_=json.load(open('highway.json'));J_=lambda k,v:'"%s":[\n'%k+',\n'.join(json.dumps(x,ensure_ascii=False,separators=(',',':')) for x in v)+'\n]'
+open('highway.json','w').write('{'+',"entrances"'.join([J_('sapa',s_['sapa']),J_('entrances',s_['entrances'])[len('"entrances"'):]])+','+J_('names',tags)+'}\n')
+print('名札',len(tags),collections.Counter(t[4] for t in tags),len(P))

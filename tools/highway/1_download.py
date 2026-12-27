@@ -26,4 +26,6 @@ box=lambda a:pc.and_(pc.and_(pc.greater(pc.struct_field(a['bbox'],'xmin'),B[0]),
 if sys.argv[1]=='seg':run('theme=transportation/type=segment',['class','bbox'],['id','class','subclass','names','routes','connectors','access_restrictions','destinations','road_flags','geometry'],lambda a:pc.and_(box(a),pc.fill_null(pc.equal(a['class'],'motorway'),False)),'osm/mw.parquet',0)
 # 国道などの幹線道路（高速の終点が一般道につながるかの確認用）
 elif sys.argv[1]=='roads':run('theme=transportation/type=segment',['class','bbox'],['class','geometry'],lambda a:pc.and_(box(a),pc.fill_null(pc.is_in(a['class'],pa.array(['trunk','primary'])),False)),'osm/roads.parquet',0)
+# 駐車場（tools/build_parking.py 用）
+elif sys.argv[1]=='park':run('theme=base/type=infrastructure',['class','bbox'],['class','source_tags','geometry'],lambda a:pc.and_(box(a),pc.fill_null(pc.equal(a['class'],'parking'),False)),'osm/park.parquet',0)
 else:run('theme=base/type=infrastructure',['class','bbox','names'],['class','names','source_tags','geometry','bbox'],lambda a:pc.and_(box(a),pc.fill_null(pc.or_(pc.equal(a['class'],'motorway_junction'),pc.match_substring_regex(pc.fill_null(pc.struct_field(a['names'],'primary'),''),r'(サービスエリア|パーキングエリア|[SPＳＰ][AＡ]([ 　(（・]|$))')),False)),'osm/inf.parquet',0)

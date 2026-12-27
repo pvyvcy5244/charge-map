@@ -48,6 +48,7 @@ def ahead(n,own,limit=60000):
         b,i=m[0];d+=dist(pos[n],pos[b]);n=b;seen.add(n);s=nodename.get(n)
         if s and not isSA(s) and base(s) and base(s)!=own and not JC.search(s): return base(s)
     return None
+touch={e['node'] for e in ent if e.get('mid')}
 srcs=Grid([(e['p'],k) for k,e in enumerate(ent)])
 # SA・PA
 areas=[];claimed=set()
@@ -82,17 +83,40 @@ for s,p,_ in J:
         f=max(seen,key=lambda z:min(dist(pos[z],p),900)) if seen else n;far=[z for z in seen if seen[z]<700];ctr=pos[far[len(far)//2]] if far else p;q='through'
     areas.append(dict(h=h,p0=p,s=s,p=ctr,road=(roads or [''])[0],n=n,q=q))
 print('SA/PA',len(areas),collections.Counter(a['q'] for a in areas),'除外した合流路',len(claimed))
+# 出口のランプが一般道に着く点
+ee=[]
+for n,s in nodename.items():
+    if isSA(s) or JC.search(s): continue
+    L=[b for b,i in out.get(n,[]) if link[i]]
+    for b in L:
+        hit,seen,end=ramps(b,out,2500)
+        ee+=[(pos[k],s) for k in set(end)|(touch&set(seen))]
+exitEnds=Grid(ee);print('出口の終わり',len(ee))
+# 個別に確かめた名前（出口の名前と紛らわしいもの）。阪神高速の公式の「入れる場所」の一覧と位置を照合した。最後が0なら「〜付近」
+FIX=[((135.48674,34.69788),'福島入口',1),((135.5099,34.69016),'高麗橋入口',1),((135.51103,34.67914),'長堀入口',1),((135.5141,34.66667),'高津入口',1),((135.42991,34.67085),'島屋入口',1),((135.15737,34.76138),'北神戸箕谷入口',1),
+ ((135.20742,34.77314),'からと西入口',1),((135.53112,34.72137),'都島入口',1),((135.55293,34.71311),'森小路入口',1),((135.5065,34.64836),'阿倍野入口',1),((135.4868,34.66815),'汐見橋入口',1),((135.41777,34.66643),'湾岸舞洲入口',1),
+ ((135.27885,34.70545),'魚崎浜入口',1),((135.46317,34.75243),'豊中南入口',1),((135.69656,34.90458),'大山崎IC',1),((135.50898,34.70251),'扇町入口',0),((135.50958,34.69756),'南森町入口',0)]
 # 入口
 E2=[]
 for k,e in enumerate(ent):
     if k in claimed: continue
     hit,seen,_=ramps(e['node'],out)
     if not hit: continue
-    near=icn.near(e['p'],1500);sure=None
-    on=[nodename[n] for n in list(seen)+[h[1] for h in hit] if n in nodename and not isSA(nodename[n]) and not JC.search(nodename[n])]
+    # 名前: 元データの地点名はほとんどが「出口」のもの。自分のランプにある入口・ICの名前か、出口のランプの終わりがすぐ近くにあって紛れがない場合だけ採用する
+    near=icn.near(e['p'],1500)
+    clean=lambda s:not isSA(s) and not JC.search(s)
+    on=[nodename[n] for n in seen if n in nodename and clean(nodename[n]) and '出口' not in nodename[n]]
+    ic=[x for x in icn.near(e['p'],1500) if '出口' not in x[3] and re.search('IC|インター|スマート',x[3])]
+    ends=exitEnds.near(e['p'],600);first={}
+    for d,_,_,s in ends: first.setdefault(base(s),(d,s))
+    r=sorted(first.values());nmx='';sure=False
     if on: nmx=on[0];sure=True
-    elif near: nmx=near[0][3];sure=near[0][0]<350 or bool(re.search('IC',nmx))
-    else: nmx='';sure=False
+    elif r and r[0][0]<450 and (len(r)<2 or r[1][0]>r[0][0]+200): nmx=r[0][1];sure=True
+    elif ic and (ic[0][0]<700 or not r): nmx=ic[0][3];sure=True
+    elif r: nmx=r[0][1]
+    elif near: nmx=near[0][3]
+    for q,s,k in FIX:
+        if dist(q,e['p'])<130: nmx=s;sure=bool(k)
     b=base(nmx);H=[]
     for i,n,d in sorted(hit,key=lambda x:x[2])[:4]: H.append((names[i],ahead(n,b)))
     E2.append(dict(s=nmx,b=b,p=e['p'],smart='スマート' in nmx,sure=sure,to=list(dict.fromkeys(H)),nearSA=[(round(x[0]),x[3]) for x in jn.near(e['p'],700) if isSA(x[3])][:1]))

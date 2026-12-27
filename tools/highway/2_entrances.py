@@ -5,11 +5,12 @@ T=pq.read_table('osm/mw.parquet').to_pylist();geom=shapely.from_wkb([r['geometry
 NK=lambda s:u.normalize('NFKC',s or '').strip()
 nm=lambda r:NK((r['names'] or {}).get('primary'))
 dist=lambda a,b:math.hypot(a[1]-b[1],(a[0]-b[0])*math.cos(math.radians(a[1])))*111200
+jp=lambda a,o:(a<28 and 122<o<132) or (a<34.8 and o>=129.65) or (a<33.3 and o>128) or (o>=130.8+max(0,(a-36.5))*1.2 and a<=41.6) or (41.3<a<45.6 and o>139.3)
 pos={};out=collections.defaultdict(list);inn=collections.defaultdict(list);seg=[]
 skip=collections.Counter()
 for i,(r,g) in enumerate(zip(T,geom)):
     x,y=g.coords[0]
-    if x<129.65 and y>33.3: skip['kr']+=1;continue
+    if not jp(y,x): skip['国外']+=1;continue
     fl=[f for z in(r['road_flags'] or []) for f in(z.get('values') or [])]
     if 'is_under_construction' in fl: skip['uc']+=1;continue
     fwd=bwd=True
@@ -46,11 +47,29 @@ def follow(n,nb,limit=6000):
             seen.add(b);e=d+dist(pos[a],pos[b])
             if e<limit: heapq.heappush(H,(e,b))
     return None
-ent=[]
-for n in src+two:
+# 出口と入口が同じ交差点につながる場所（尼崎ICなど）: ランプの途中でも、一般道とつながっていて、そこから本線へ行けるなら入口
+have=set(src)|set(two);touch=[]
+for r in pq.read_table('osm/touch.parquet',columns=['class','connectors','access_restrictions']).to_pylist():
+    if r['class'] in('service','unknown'): continue
+    if any(a['access_type']=='denied' and not a.get('when') and not a.get('between') for a in r['access_restrictions'] or []): continue
+    for c in r['connectors'] or []:
+        n=c['connector_id']
+        if n in have or n not in pos: continue
+        have.add(n)
+        if any(islink(i) for _,i in out.get(n,[])) and all(islink(i) for _,i in out.get(n,[])+inn.get(n,[])): touch.append(n)
+print('一般道との接続から追加',len(touch))
+ent=[];set2=set(touch)
+for n in src+two+touch:
     if not islink(out[n][0][1]): continue
     f=follow(n,out)
-    if f: ent.append(dict(p=pos[n],road=f[0],join=pos[f[1]],d=f[2],node=n))
+    if f: ent.append(dict(p=pos[n],road=f[0],join=pos[f[1]],d=f[2],node=n,mid=n in set2))
+# 本線の途中に、一般道の種類のランプが一方通行で合流する場所
+for r in pq.read_table('osm/touch.parquet',columns=['class','connectors','access_restrictions','geometry']).to_pylist():
+    if r['class'] in('service','unknown'): continue
+    if not any(a['access_type']=='denied' and (a.get('when') or {}).get('heading')=='backward' and not (a.get('when') or {}).get('mode') for a in r['access_restrictions'] or []): continue
+    for c in r['connectors'] or []:
+        n=c['connector_id'];m=[i for _,i in out.get(n,[]) if not islink(i)]
+        if c['at']>.99 and n in pos and m and any(not islink(i) for _,i in inn.get(n,[])): ent.append(dict(p=shapely.from_wkb(r['geometry']).coords[0],road=m[0],join=pos[n],d=0,node=n))
 # 本線がそのまま一般道に続く終点（幹線道路がすぐ近くにあるものだけ）
 from shapely import STRtree
 RD=pq.read_table('osm/roads.parquet',filters=[('class','in',['trunk','primary'])],columns=['geometry'])
@@ -65,7 +84,7 @@ J=[r for r in pq.read_table('osm/inf.parquet').to_pylist() if r['class']=='motor
 JJ=[]
 for r in J:
     p=shapely.from_wkb(r['geometry']).coords[0];tg=dict(r['source_tags'] or [])
-    if p[0]<129.65 and p[1]>33.3: continue
+    if not jp(p[1],p[0]): continue
     s=nm(r) or (NK(tg.get('ref')) if re.search('[ぁ-んァ-ヶ一-龠]',tg.get('ref') or '') else '')
     if s: JJ.append((s,p,tg.get('ref')))
 print('接続点',len(JJ))

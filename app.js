@@ -612,10 +612,35 @@ function applyFilter() {
   for (const l in ROAD_PIN) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on.has(ROAD_PIN[l]) ? 'visible' : 'none');
 }
 const HIT = [...Object.keys(NET).flatMap(n => [n + '-cluster', n + '-pin']), ...Object.keys(ROAD_PIN)];
+// 地図の上の経路に触れたら、その候補に切り替える。経路に触れていれば true
+const ROUTE_TOUCH = 16; // 指で触れたとみなす幅（画面上の距離）
+const tapRoute = p => {
+  const reach = routes.map(r => {
+    let best = Infinity, a = null;
+    for (const c of r.line) {
+      const b = map.project(c);
+      if (a) {
+        const x = b.x - a.x, y = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1)));
+        best = Math.min(best, Math.hypot(a.x + x * t - p.x, a.y + y * t - p.y));
+      }
+      a = b;
+    }
+    return best;
+  });
+  const near = Math.min(...reach);
+  if (!(near <= ROUTE_TOUCH)) return false;
+  if (reach[routeIndex] <= near + 3) return true; // 選んでいる経路の上（重なっている区間を含む）では何も変えない
+  routeIndex = reach.indexOf(near); showRoutes();
+  const r = routes[routeIndex];
+  if (onDest()) $('routes')?.querySelector(`[data-route="${routeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+  toast(`${r.name}（${minutes(r.time + staying())}）に切り替えました。`);
+  return true;
+};
 map.on('click', async e => {
   if (Date.now() - held < 1500) return; // 長押し直後のクリックは無視
   const p = e.point, layers = HIT.filter(l => map.getLayer(l));
   const f = layers.length && map.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], { layers })[0];
+  if (!f && tapRoute(p)) return;
   if (!f) { if (target) closeCard(); else if (stop === 'full') setStop('mid'); return; }
   if (f.source in ROAD) selectRoad(roads[f.source][f.properties.i]);
   else if (f.properties.point_count) {

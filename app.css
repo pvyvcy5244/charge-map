@@ -22,11 +22,11 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:p
 #chips button{border-radius:22px;padding:0 12px;font-size:14px;font-weight:700;background:var(--fill)}#chips [aria-pressed=true]{background:var(--c);color:#fff}
 .supercharger{--c:var(--red)}.flash{--c:var(--blue)}.chademo{--c:#17804a}.place{--c:#8a3ab9}.off{--c:#74747a}
 h2{font-size:18px;margin:14px 0 6px}
-#list{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #list button{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 0;border-bottom:1px solid var(--line)}
 .dot{width:34px;height:34px;border-radius:50%;background:var(--c);display:grid;place-items:center}.dot svg{width:17px;fill:#fff}
 small{display:block;color:var(--sub);font-size:13px}.none{color:var(--sub);text-align:center;padding:30px 10px}
-footer{flex:none;font-size:12px;color:var(--sub);padding:8px 0 calc(8px + var(--bot))}a{color:var(--link)}
+footer{font-size:12px;color:var(--sub);padding:8px 0 calc(8px + var(--bot))}a{color:var(--link)}
 #card{overflow:auto;display:block;padding-bottom:calc(24px + var(--bot));overscroll-behavior:contain}
 .top{display:grid;grid-template-columns:1fr 44px;gap:10px;align-items:start}.top h2{font-size:21px;line-height:1.25;margin:4px 0}
 .x{width:32px;height:32px;min-height:0;border-radius:50%;background:var(--fill);font-size:18px;line-height:1;justify-self:end;padding:0}

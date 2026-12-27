@@ -83,7 +83,7 @@ async function findPlaces() {
     if ($('q').value.trim() !== q) return;
     const key = fold(q), rank = p => fold(p.name) === key ? 0 : fold(p.name).startsWith(key) ? 1 : fold(p.name).includes(key) ? 2 : 3;
     places = all.sort((a, b) => rank(a) - rank(b) || (here ? distance(a) - distance(b) : 0)).slice(0, 8);
-    renderList(); $('list').scrollTop = 0;
+    renderList(); $('scroll').scrollTop = 0;
     if (!places.length) toast('場所が見つかりませんでした。住所で検索するか、地図を長押しして目的地を選んでください。');
   } catch { toast('目的地を検索できませんでした。通信状態を確認してください。'); }
 }

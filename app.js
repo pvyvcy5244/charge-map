@@ -6,10 +6,10 @@ const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a5 5 0 0 0
 const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
-const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', rail: '電車' };
+const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', food: '食べログ3.7以上', rail: '電車' };
 const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => !['chademo', 'entrances', 'rail'].includes(n))); // チャデモ、高速入口、電車、高速の名前（names）、有料道路の名前（tolls）は最初は出さない
 let vias = [], dest = null, reopen = null; // 経由地、目的地 { name, target, open, busy, run }、いまのカードを開き直す関数
-let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], rail: [], tolls: [] };
+let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], food: [], rail: [], tolls: [] };
 
 const toast = text => {
   $('toast').textContent = text; $('toast').hidden = false;
@@ -141,7 +141,7 @@ $('list').onclick = e => {
   else select(stations.find(s => s.id === b.dataset.id), true);
 };
 
-// 近くの飲食店は外部のサイトで探す。食べログの点数はこのアプリには取り込んでいない
+// 近くの飲食店は外部のサイトで探す。点数が出るのは shops.json にある店だけ
 const foodBox = (c, area) => `<div class="go food"><a href="https://www.google.com/maps/search/${encodeURIComponent('レストラン')}/@${c.latitude},${c.longitude},16z" target="_blank" rel="noopener">近くの飲食店</a>${area ? `<a href="https://www.google.com/search?q=${encodeURIComponent('site:tabelog.com ' + area)}" target="_blank" rel="noopener">食べログで探す</a>` : ''}</div>`;
 const areaOf = s => (s.address.match(/^(?:.{2,3}[都道府県])?(.+?[市区町村](?:.+?区)?)/) || [])[1] || '';
 
@@ -272,7 +272,7 @@ function selectPlace(p, move) {
   if (move) { document.activeElement?.blur(); map.flyTo({ center: [target.longitude, target.latitude], zoom: 14 }); }
 }
 
-// SA・PA、高速の入口、観光名所
+// SA・PA、高速の入口、観光名所、お店
 const spotButton = (s, far) => `<button data-id="${esc(s.id)}"><span class="dot ${s.network}">${BOLT}</span><span>${esc(s.name)}<small>${[far, NET[s.network][0], s.powerKW && s.powerKW + ' kW', stallText(s)].filter(Boolean).map(esc).join(' ・ ')}</small></span></button>`;
 const openSpot = e => { const b = e.target.closest('button'); if (b) select(stations.find(s => s.id === b.dataset.id), true); };
 function selectRoad(r) {
@@ -284,13 +284,16 @@ function selectRoad(r) {
     box.innerHTML += near.length ? '<h3>ここの急速充電</h3>' + near.map(([s]) => spotButton(s)).join('')
       : '<small>このアプリのデータでは、ここに急速充電は見つかりません。</small>';
     box.onclick = openSpot;
-  } else if (r.kind === 'spot' || r.kind === 'rail') {
+  } else if (r.kind === 'spot' || r.kind === 'food' || r.kind === 'rail') {
+    if (r.kind === 'food') box.innerHTML += (r.url ? `<div class="go food"><a href="${esc(r.url)}" target="_blank" rel="noopener">${r.url.includes('//tabelog.com') ? '食べログで見る' : 'お店の情報を見る'}</a></div>` : '') + '<small>点数・営業時間・定休日は、2026年12月にネット検索で調べたものです。変わっていることがあり、年末年始は特に違うことがあります。行く前にお店に確認してください。</small>';
     const near = stations.filter(s => on.has(s.network) && usable(s) && !s.isSuspended).map(s => [s, meters(r.coordinate, s.coordinate)]).filter(([, d]) => d < 5000).sort((a, b) => a[1] - b[1]).slice(0, 4);
     box.innerHTML += near.length ? '<h3>近くの急速充電（直線距離）</h3>' + near.map(([s, d]) => spotButton(s, km(d))).join('') : '<small>5km以内に急速充電は見つかりません（絞り込み中の条件で）。</small>';
     box.onclick = openSpot;
   } else box.innerHTML += '<small>地図データから求めた、一般道側の入口の位置です。工事や通行止めは反映されません。現地の標識に従ってください。</small>';
   $('route').before(box);
 }
+const readShops = data => data.map(([name, type, lat, lng, score, hours, closed, note, url]) => ({ kind: 'food', name, label: `${name} ${score.toFixed(2)}`, coordinate: { latitude: lat, longitude: lng }, type: type || '飲食店', url,
+  rows: [['点数', `${score.toFixed(2)}（${/食べログ以外/.test(note) ? '参考' : '食べログ'}）`], ['営業時間', hours || '不明'], ['定休日', closed || '不明'], ...(note ? [['注意', note]] : [])] }));
 const readSpots = data => {
   const all = data.map(([name, kind, lat, lng, level, heritage]) => ({ kind: 'spot', level, name, label: name, coordinate: { latitude: lat, longitude: lng }, type: kind, rows: heritage ? [['登録', '世界遺産に含まれる']] : [] }));
   return { best: all.filter(s => s.level === 2), sights: all.filter(s => s.level === 1) };
@@ -544,6 +547,7 @@ const SIGNS = {
   sapa: () => letter('P'), sa: () => letter('S'),
   best: () => sign('#d9480f', g => g.fill(new Path2D(STAR))),
   sights: () => sign('#a8620a', g => { g.fill(new Path2D('M14 23h6l3-4h10l3 4h6v18H14z')); g.fillStyle = '#a8620a'; g.beginPath(); g.arc(28, 31, 6, 0, 7); g.fill(); }),
+  food: () => sign('#b5179e', g => { g.fill(new Path2D('M19 13h2v8h1.500v-8h2v8H26v-8h2v9q0 3-3 4v16h-3V26q-3-1-3-4zM33 13q5 2 5 10v5h-2v14h-3z')); }),
   rail: () => sign('#4a5261', g => { g.beginPath(); g.roundRect(18, 13, 20, 24, 6); g.fill(); g.fill(new Path2D('M20 38h4l-3 5h-4zM36 38h-4l3 5h4z')); g.fillStyle = '#4a5261'; g.fillRect(21, 18, 14, 8); g.beginPath(); g.arc(23.5, 32, 2, 0, 7); g.arc(32.500, 32, 2, 0, 7); g.fill(); }),
   entrances: () => sign('#0b7a4b', g => g.fill(new Path2D('M28 14 41 28H33V42H23V28H15z'))),
 };
@@ -590,7 +594,7 @@ function addStations() {
   }
   const roadLayer = (id, source, minzoom, named, filter) => map.addLayer({ id, type: 'symbol', source, minzoom, ...(filter && { filter }),
     layout: { 'icon-image': 'sign-' + (id === 'sa-pin' ? 'sa' : source), 'icon-size': source === 'entrances' ? ['interpolate', ['linear'], ['zoom'], 10.5, .55, 12, .7, 14, 1] : ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-padding': 0, 'icon-allow-overlap': source === 'sapa' ? ['step', ['zoom'], false, 11, true] : false, 'text-field': inTurn(named, ['get', 'label']), 'text-font': font, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true, 'text-max-width': 9 },
-    paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'], rail: ['#333a47', '#d5dae3'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
+    paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'], food: ['#8f0f7c', '#ff9fec'], rail: ['#333a47', '#d5dae3'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
   GREENS.forEach((c, i) => { if (!map.hasImage('way-' + i)) map.addImage('way-' + i, plate(c[2]), { pixelRatio: 2, stretchX: [[14, 18]], stretchY: [[14, 18]], content: [8, 6, 24, 26] }); });
   map.addSource('names', { type: 'geojson', data: nameData() });
   // 札は広域ではまばらに、拡大するほど多く出す
@@ -605,6 +609,7 @@ function addStations() {
   roadLayer('rail-pin', 'rail', 12.3, 13, ['<', ['get', 'big'], 3]);
   roadLayer('sights-pin', 'sights', 9.5, 11);
   roadLayer('best-pin', 'best', 7, 9);
+  roadLayer('food-pin', 'food', 8.5, 11.5);
   roadLayer('rail-big', 'rail', 10.3, 11, ['>=', ['get', 'big'], 3]);
   roadLayer('entrances-pin', 'entrances', 10.5, 12);
   roadLayer('pa-pin', 'sapa', 9.5, 10.5, ['!', ['get', 'sa']]);
@@ -621,7 +626,7 @@ function addStations() {
     layout: { 'icon-image': ['concat', 'big-', ['get', 'n']], 'icon-allow-overlap': true } });
   applyFilter();
 }
-const ROAD_PIN = { 'rail-pin': 'rail', 'rail-big': 'rail', 'sights-pin': 'sights', 'best-pin': 'best', 'entrances-pin': 'entrances', 'pa-pin': 'sapa', 'sa-pin': 'sapa' };
+const ROAD_PIN = { 'rail-pin': 'rail', 'rail-big': 'rail', 'sights-pin': 'sights', 'best-pin': 'best', 'food-pin': 'food', 'entrances-pin': 'entrances', 'pa-pin': 'sapa', 'sa-pin': 'sapa' };
 function applyFilter() {
   showRail();
   for (const l of ['rail-local', 'rail-fast', 'rail-name']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on.has('rail') ? 'visible' : 'none');
@@ -717,7 +722,7 @@ let restored = false, keepTimer;
 const keepNow = () => {
   if (!restored) return; // 読み込みが終わる前に、空の状態で上書きしない
   const place = v => ({ name: v.name, ref: v.ref, stay: v.stay, coordinate: v.coordinate || v.target }), c = map.getCenter();
-  const state = { at: Date.now(), on: [...on], filters: { when, until, park, count }, stay, stop, q: $('q').value, dest: dest && place(dest), vias: vias.map(place), card: target && cardRef, scroll: $('card').scrollTop,
+  const state = { at: Date.now(), on: [...on], food: 1, filters: { when, until, park, count }, stay, stop, q: $('q').value, dest: dest && place(dest), vias: vias.map(place), card: target && cardRef, scroll: $('card').scrollTop,
     view: [c.lng, c.lat, map.getZoom(), map.getBearing()], here, routeIndex };
   const more = routes.more && { ...routes.more, best: routes.indexOf(routes.more.best), pool: null, busy: '' };
   // 計算が終わった経路だけを残す。線は shapes から作り直せるので省く
@@ -729,7 +734,7 @@ addEventListener('pagehide', keepNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
 map.on('moveend', keep);
 const saved = (() => { try { const s = JSON.parse(localStorage.getItem(KEEP)); return s && Date.now() - s.at < KEEP_MS ? s : null; } catch { return null; } })();
-if (saved) { on.clear(); saved.on.forEach(n => on.add(n)); }
+if (saved) { on.clear(); saved.on.forEach(n => on.add(n)); if (!saved.food) on.add('food'); } // お店を足す前に保存した状態なら、お店も表示する
 const restore = () => {
   const s = saved; restored = true; if (!s) return;
   for (const id of ['when', 'until', 'park', 'count']) { $(id).value = String(s.filters[id]); $('filters').onchange(); }
@@ -762,7 +767,8 @@ dark.addEventListener('change', () => loadStyle().catch(() => {}));
   } catch { $('list').innerHTML = '<p class="none">充電スポットを読み込めませんでした。再読み込みしてください。</p>'; }
   const extra = [fetch('highway.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readRoads(d)); for (const n of ['sapa', 'entrances']) map.getSource(n)?.setData(roadData(n)); map.getSource('names')?.setData(nameData()); map.getSource('tolls')?.setData(tollData()); hideTollLabels(); }).catch(() => toast('SA・PAと高速入口を読み込めませんでした。')),
   fetch('toll_names.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { roads.tolls = d; map.getSource('tolls')?.setData(tollData()); hideTollLabels(); }).catch(() => toast('有料道路の名前を読み込めませんでした。')),
-  fetch('spots.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readSpots(d)); for (const n of ['best', 'sights']) map.getSource(n)?.setData(roadData(n)); }).catch(() => toast('観光名所を読み込めませんでした。'))];
+  fetch('spots.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readSpots(d)); for (const n of ['best', 'sights']) map.getSource(n)?.setData(roadData(n)); }).catch(() => toast('観光名所を読み込めませんでした。')),
+  fetch('shops.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { roads.food = readShops(d); map.getSource('food')?.setData(roadData('food')); }).catch(() => toast('お店を読み込めませんでした。'))];
   showJapan({ duration: 0 });
   await loadStyle().catch(() => { toast('地図を読み込めませんでした。通信状態を確認して、再読み込みしてください。'); });
   // 位置情報コントロールの準備完了後に、起動時の現在地表示を試みる

@@ -13,7 +13,9 @@
 - 観光名所: `spots.json`（約600か所）。Overture Maps / © OpenStreetMap contributors（ODbL 1.0。`spots.json` も同じ）から `tools/build_spots.py` で作る
   - 地図データで名前が多くの言語で登録されている施設を「知られている名所」とみなし、とくに多いものと世界遺産を「おすすめ」にした。抜けていた関西の名所45か所は `tools/spots_extra.json` で補った（位置は国土地理院の地名検索と地図データで確認）
   - 元データは、Overture の base（infrastructure, land, land_use, water）の `wikidata` がある地物と、buildings の名前が4言語以上ある建物
-- 飲食店: Google マップと食べログ（Google 検索経由）へのリンクのみ。食べログの点数は取り込んでいない
+- 飲食店: 近くの店は Google マップと食べログ（Google 検索経由）へのリンク。「食べログ3.7以上」は `shops.json`（関西100軒、手作業の一覧で自動更新なし）
+  - 点数・営業時間・定休日は2026年12月に Web 検索の結果から書き写したもの。店や食べログのページでは確かめていない。3.7以上の全店ではない
+  - 位置は Overture Maps の places と国土地理院の住所検索から。「喜一」（芦屋）は同名の店が2つあり特定できないので除いた
 - 駐車料金: `tools/build_parking.py`。充電会社の記載、supercharge.info の駐車区分、SA・PA・道の駅（無料）、充電器が敷地内にある駐車場の料金の有無（Overture Maps / © OpenStreetMap contributors, ODbL 1.0）の順に採用。わからないスポットは「情報なし」と表示する
 - 台数は設置数。いまの空き状況を配信している公開データはないため表示していない
 - SA・PAと高速入口: `highway.json`。[Overture Maps](https://overturemaps.org) 2026-12-16.0 / © OpenStreetMap contributors（ODbL 1.0）を加工。`highway.json` も ODbL 1.0 で提供する
@@ -26,7 +28,7 @@
 - 続きから再開: 目的地・経由地・経路・絞り込み・地図の位置を端末内（localStorage）に24時間残す
 - 道の色: 高速は緑、それ以外の有料道路（ドライブウェイなど）は青。有料道路の名前は `toll_names.json`（`tools/build_toll.py` で OpenFreeMap の有料の印から作成。© OpenMapTiles © OpenStreetMap contributors）
 - 電車: `rail.json`（路線と駅。`tools/build_rail.py` で Overture Maps から作成。「電車」を押したときだけ読み込む。時刻表・運行情報・乗換案内はない）
-- 写真: `photos.json`（`tools/build_photos.py` で作成。日本語版ウィキペディアの代表写真のうち自由に使えるもの。撮影者とライセンスを表示）
+- 写真: `photos.json`（`tools/build_photos.py` で作成。日本語版ウィキペディアの代表写真のうち自由に使えるもの。撮影者とライセンスを表示）。充電場所は充電器ではなく施設の写真で、名前で照合できないものの記事名は `tools/photo_titles.json`、SA・PA内のものはそのSA・PAの写真を使う
 - 経由地: 場所のカードの「経由地に追加」で8か所まで。充電スポットは充電時間（10〜40分）を選べ、到着時刻に足す。目的地は別の場所を見ても残る。選んだ順に通る（並べ替え可）。経由地があるときは「別ルート」は出ない
 - 高速料金: ETC・普通車・割引なしの概算（`toll.js`）。経路が通る道路名を Valhalla で調べ、NEXCO・阪神高速・首都高・本四高速などの公開資料の計算式を当てはめる。
   名古屋高速、播但連絡道路、東京湾アクアラインなど、式を用意していない道路は「計算対象外」と表示する

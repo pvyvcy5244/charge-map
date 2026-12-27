@@ -1,5 +1,5 @@
 """写真（photos.json）を作る。日本語版ウィキペディアの代表写真のうち、自由に使えるもの（Wikimedia Commons）だけを使う。
-名前が合い、位置も近い記事だけを採用する。使い方: python3 tools/build_photos.py find|info|pack の順（リポジトリ直下で実行。途中の結果は $PHOTO_TMP に置く）"""
+名前が合い、位置も近い記事だけを採用する。使い方: python3 tools/build_photos.py find|info|titles|pack の順（リポジトリ直下で実行。途中の結果は $PHOTO_TMP に置く）"""
 import json,urllib.request,urllib.parse,urllib.error,math,re,time,os,sys,unicodedata,html
 from concurrent.futures import ThreadPoolExecutor
 TMP=os.environ.get('PHOTO_TMP','.');UA={'User-Agent':'charge-map-photo-builder/1.0 (static map; low volume)'}
@@ -74,21 +74,42 @@ def info():
     with ThreadPoolExecutor(3) as e:
         for o in e.map(go,[files[i:i+50] for i in range(0,len(files),50)]):M|=o
     json.dump(M,open(TMP+'/info.json','w'),ensure_ascii=False);print(len(files),len(M))
+def titles():
+    """名前が英語などで照合できない充電場所は、施設の記事名を tools/photo_titles.json に書いておく（位置も500m以内か確かめる）"""
+    T=json.load(open('tools/photo_titles.json'));S={s['id']:s['coordinate'] for s in json.load(open('stations.json'))};v=sorted(set(T.values()));t={}
+    for i in range(0,len(v),45):t|={p['title']:p for p in pages(0,titles='|'.join(v[i:i+45]))[0]}
+    res={}
+    for k,n in T.items():
+        p=t.get(n) or {};c=p.get('coordinates');d=D((S[k]['latitude'],S[k]['longitude']),(c[0]['lat'],c[0]['lon'])) if c else 0
+        if p.get('pageimage') and d<500:res['c|'+k]=[p['pageimage'],n,round(d)]
+        else:print('なし',k,n,round(d))
+    json.dump(res,open(TMP+'/found2.json','w'),ensure_ascii=False)
+    f=sorted({v[0] for v in res.values()});M={}
+    for i in range(0,len(f),50):
+        d=api('commons.wikimedia.org',titles='|'.join('File:'+x for x in f[i:i+50]),prop='imageinfo',iiprop='url|extmetadata|mime|size',iiextmetadatafilter='Artist|LicenseShortName|LicenseUrl|Credit')
+        M|={p['title'][5:]:p['imageinfo'][0] for p in d.get('query',{}).get('pages',[]) if p.get('imageinfo')}
+    json.dump(M,open(TMP+'/info2.json','w'),ensure_ascii=False);print(len(res),len(f),len(M))
 # 別の場所の写真・図・ロゴを除く
 NGT=re.compile('駅$|駅 |停留|郵便局|シアター|鉄道|線$|ホテル|旅館|小学校|中学校|高等学校|大学|病院|日産|トヨタ|会社|\\(曖昧|競技場')
 NGF=re.compile(r'\.(svg|webp|gif|tiff?)$|logo|[_ ]map|map[_ ]|地図|location|locator|aerial_photo|位置|路線|標識|エンブレム|ロゴ',re.I)
 BAD={'s|'+x for x in '錦帯橋 天保山マーケットプレース 高円寺 佐賀県立博物館 河口湖美術館 祐徳博物館 大宮公園小動物園 明治神宮ミュージアム 築地場外市場 富士山 赤穂温泉'.split()}|{'s|フォレスト テラス 明治神宮'}
 BADT={'奈良県','勧修寺','与次郎','佐賀県'}
 def pack():
-    F=json.load(open(TMP+'/found.json'));M=json.load(open(TMP+'/info.json'));out={}
+    F=json.load(open(TMP+'/found.json'));M=json.load(open(TMP+'/info.json'));out={};named=set()
+    if os.path.exists(TMP+'/found2.json'):x=json.load(open(TMP+'/found2.json'));named=set(x);F|=x;M|=json.load(open(TMP+'/info2.json'))
     st=lambda s:re.sub(r'\s+',' ',html.unescape(re.sub('<[^>]+>','',s or ''))).strip()
     have={k for k,*_ in items()}
     for k,(f,t,d) in F.items():
         m=M.get(f.replace('_',' '))
-        if not m or k not in have or k in BAD or t in BADT or NGF.search(f) or (NGT.search(t) and '道の駅' not in t and not NGT.search(k)) or m['mime'] not in('image/jpeg','image/png'):continue
+        if not m or k not in have or k in BAD or t in BADT or NGF.search(f) or (k not in named and NGT.search(t) and '道の駅' not in t and not NGT.search(k)) or m['mime'] not in('image/jpeg','image/png'):continue
         u=urllib.parse.unquote(m['url'].split('?')[0]);p=u.split('/commons/')[1].split('/',1)[1];e=m['extmetadata']
         a=st(e.get('Artist',{}).get('value'));a='' if a.lower() in('own work','unknown','unknown author') else a;l=e['LicenseShortName']['value']
         out[k]=[p,a[:60],l]+([1] if m['width']<=960 else [])
+    # SA・PAの中の充電場所には、そのSA・PAの写真を使う
+    A=[(D_[2],D_[3],out[k]) for D_ in json.load(open('highway.json'))['sapa'] if (k:=f'a|{D_[0]}|{D_[2]}') in out]
+    for s in json.load(open('stations.json')):
+        k='c|'+s['id'];c=(s['coordinate']['latitude'],s['coordinate']['longitude']);near=min(A,key=lambda a:D(c,a[:2]))
+        if k not in out and D(c,near[:2])<200:out[k]=near[2]
     open('photos.json','w').write('{\n'+',\n'.join(json.dumps(k,ensure_ascii=False)+':'+json.dumps(v,ensure_ascii=False,separators=(',',':')) for k,v in sorted(out.items()))+'\n}\n')
     print(len(out),{c:sum(k[0]==c for k in out) for c in 'sac'},'作者不明',sum(not v[1] for v in out.values()))
-if __name__=='__main__':{'find':find,'info':info,'pack':pack}[sys.argv[1]]()
+if __name__=='__main__':{'find':find,'info':info,'titles':titles,'pack':pack}[sys.argv[1]]()

@@ -7,7 +7,7 @@ const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
 const on = new Set(Object.keys(NET));
-let stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null;
+let when = '', stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null;
 
 const toast = text => {
   $('toast').textContent = text; $('toast').hidden = false;
@@ -52,20 +52,31 @@ const km = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ?
 
 // ── 一覧と検索 ──
 const fold = t => t.normalize('NFKC').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// 営業時間の絞り込み。''=指定なし、'now'=いま、'all'=24時間、'0'〜'23'=その時刻（今日）
+const whenDate = () => { const d = new Date(); if (when !== 'now') d.setHours(+when, 0, 0, 0); return d; };
+const usable = s => !when || (when === 'all' ? isAllDay(s) || !openRanges(s.hours, new Date()) : openAt(s, whenDate()) !== false);
 const renderList = () => {
   const words = fold($('q').value).split(/\s+/).filter(Boolean);
-  let rows = stations.filter(s => on.has(s.network) && words.every(w => fold(s.name + ' ' + s.address).includes(w)));
+  let rows = stations.filter(s => on.has(s.network) && usable(s) && words.every(w => fold(s.name + ' ' + s.address).includes(w)));
   if (here) rows.sort((a, b) => distance(a) - distance(b));
   $('head').textContent = words.length ? `検索結果 ${rows.length}件` : here ? '近くの充電スポット' : '充電スポット';
   if (!words.length) rows = rows.slice(0, 40);
   const found = places.length ? '<h3>目的地の候補</h3>' + places.map((p, i) => `<button data-place="${i}"><span class="dot place">${PIN}</span><span>${esc(p.name)}</span><small>${here ? km(distance(p)) : ''}</small></button>`).join('') + '<h3>充電スポット</h3>'
     : words.length ? `<button data-find><span class="dot place">${PIN}</span><span>「${esc($('q').value.trim())}」を目的地として探す<small>住所・駅名・施設名</small></span><small></small></button>` : '';
-  $('list').innerHTML = found + (rows.map(s => `<button data-id="${esc(s.id)}"><span class="dot ${s.network}${s.isSuspended ? ' off' : ''}">${BOLT}</span><span>${esc(s.name)}<small>${esc(s.address)}</small></span><small>${here ? km(distance(s)) : ''}</small></button>`).join('')
-    || '<p class="none">該当するスポットがありません。スーパーチャージャーの市区町村は英語表記です。</p>');
+  $('list').innerHTML = found + (rows.map(s => `<button data-id="${esc(s.id)}"><span class="dot ${s.network}${s.isSuspended ? ' off' : ''}">${BOLT}</span><span>${esc(s.name)}<small>${when && !openRanges(s.hours, new Date()) ? '営業時間の情報なし ・ ' : ''}${esc(s.address)}</small></span><small>${here ? km(distance(s)) : ''}</small></button>`).join('')
+    || '<p class="none">該当するスポットがありません。営業時間やネットワークの絞り込みも確認してください。スーパーチャージャーの市区町村は英語表記です。</p>');
 };
 const renderChips = () => {
-  $('chips').innerHTML = Object.keys(NET).map(n => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${NET[n][0]} ${stations.filter(s => s.network === n).length}</button>`).join('');
+  $('chips').innerHTML = Object.keys(NET).map(n => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${NET[n][0]} ${stations.filter(s => s.network === n && usable(s)).length}</button>`).join('');
 };
+$('when').innerHTML = '<option value="">営業時間: 指定なし</option><option value="now">いま使える</option><option value="all">24時間</option>'
+  + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h}:00に使える</option>`).join('');
+const applyWhen = () => {
+  renderChips(); renderList();
+  for (const n in NET) map.getSource(n)?.setData(geojson(n));
+};
+$('when').onchange = e => { when = e.target.value; e.target.classList.toggle('on', !!when); applyWhen(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && when === 'now') applyWhen(); });
 $('chips').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const n = b.id.slice(5);
@@ -104,7 +115,7 @@ function select(s, move) {
   if (map.getLayer('selected')) map.setFilter('selected', ['==', ['get', 'id'], s ? s.id : '']);
   if (!s) return;
   const c = s.coordinate, to = c.latitude + ',' + c.longitude;
-  const rows = [['直線距離', here && km(distance(s))], ['最大出力', s.powerKW && s.powerKW + ' kW'], ['設置数', s.stalls], ['コネクタ', (s.connectors || []).join(' / ')], ['営業時間', s.hours], ['定休日', s.closed]].filter(r => r[1]);
+  const rows = [['直線距離', here && km(distance(s))], ['最大出力', s.powerKW && s.powerKW + ' kW'], ['設置数', s.stalls], ['コネクタ', (s.connectors || []).join(' / ')], ['営業時間', s.hours && s.hours + ({ true: '（いま営業時間内）', false: '（いま営業時間外）' }[openAt(s, new Date())] || '')], ['定休日', s.closed]].filter(r => r[1]);
   $('card').innerHTML = `<div class="top"><h2>${esc(s.name)}</h2><button class="x" id="close" aria-label="閉じる">×</button></div>
     <small>${NET[s.network][1]} ・ ${esc(s.address)}</small>${s.isSuspended ? '<p class="warn">調整中・休止中</p>' : ''}
     ${routeBox()}
@@ -144,9 +155,27 @@ async function ask(from, to, options, alternates) {
     const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)), { signal: stop.signal });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
-    return [data, ...(data.alternates || [])].map(({ trip }) => ({ time: trip.summary.time, km: trip.summary.length, toll: trip.summary.has_toll, highway: trip.summary.has_highway, line: trip.legs.flatMap(l => decode(l.shape)) }));
+    return [data, ...(data.alternates || [])].map(({ trip }) => ({ time: trip.summary.time, km: trip.summary.length, toll: trip.summary.has_toll, highway: trip.summary.has_highway, ferry: trip.summary.has_ferry, shapes: trip.legs.map(l => l.shape), line: trip.legs.flatMap(l => decode(l.shape)) }));
   } finally { clearTimeout(timer); }
 }
+// 経路が通る道路を1本ずつ調べて、高速料金の目安を出す
+async function addToll(r) {
+  if (!r.toll) { r.fee = { yen: 0, items: [], missing: [] }; return; }
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+  try {
+    const parts = await Promise.all(r.shapes.map(async shape => {
+      const res = await fetch('https://valhalla1.openstreetmap.de/trace_attributes', { method: 'POST', signal: stop.signal, body: JSON.stringify({
+        encoded_polyline: shape, costing: 'auto', shape_match: 'edge_walk', units: 'kilometers',
+        filters: { action: 'include', attributes: ['edge.names', 'edge.length', 'edge.toll', 'edge.begin_shape_index', 'edge.end_shape_index'] } }) });
+      if (!res.ok) throw new Error(res.status);
+      return tollOf((await res.json()).edges, decode(shape));
+    }));
+    r.fee = parts[0];
+  } catch { r.fee = null; } finally { clearTimeout(timer); }
+}
+const price = v => v.toLocaleString('ja-JP') + '円';
+const feeText = r => r.fee === undefined ? '料金を計算中…' : !r.fee ? '料金は計算できませんでした'
+  : !r.toll ? '高速料金 0円' : r.fee.items.length ? '約' + price(r.fee.yen) + (r.fee.missing.length ? '＋α' : '') : '料金は不明';
 const same = (a, b) => Math.abs(a.time - b.time) < 60 && Math.abs(a.km - b.km) < .5;
 async function findRoutes() {
   if (!here) { toast('現在地が必要です。右上の矢印ボタンを押して、位置情報を許可してください。'); return; }
@@ -166,13 +195,17 @@ async function findRoutes() {
   button.disabled = false; button.textContent = failed ? 'もう一度計算する' : '計算し直す';
   if (failed) { toast('経路を計算できませんでした。混雑しているか、車で行けない場所の可能性があります。'); return; }
   routes = list.sort((a, b) => a.time - b.time); routeIndex = 0; showRoutes(); fitRoutes();
+  const mine = routes;
+  for (const r of mine) { await addToll(r); if (routes !== mine) return; showRoutes(); }
 }
 const minutes = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + '分' : Math.floor(m / 60) + '時間' + (m % 60 ? m % 60 + '分' : ''); };
+const feeDetail = r => !r?.toll || !r.fee ? '' : `<div class="box"><dl>${r.fee.items.map(i => `<dt>${i.name}</dt><dd>約${price(i.yen)}</dd>`).join('')}${r.fee.missing.map(n => `<dt>${esc(n)}</dt><dd>計算対象外</dd>`).join('')}</dl></div>
+  <small>ETC・普通車の通常料金をもとにした概算です。休日・深夜などの割引や乗継割引は含みません。正確な額は<a href="https://www.driveplaza.com/dp/SearchTop" target="_blank" rel="noopener">ドラぷら</a>などで確認してください。</small>`;
 function showRoutes() {
   $('routes').innerHTML = routes.map((r, i) => {
     const at = new Date(Date.now() + r.time * 1000), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
-    return `<button data-route="${i}" aria-pressed="${i === routeIndex}"><b>${minutes(r.time)}</b><span>${r.name}</span><small>${days ? (days === 1 ? '翌日 ' : days + '日後 ') : ''}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 着</small><small>${r.km.toFixed(r.km < 10 ? 1 : 0)} km ・ ${r.toll ? '有料道路あり' : '有料道路なし'}</small></button>`;
-  }).join('') + `<small style="margin-top:8px">渋滞と充電時間を含まない目安です。${routes.length < 3 ? '似た経路を除いたため' + routes.length + '件です。' : ''}</small>`;
+    return `<button data-route="${i}" aria-pressed="${i === routeIndex}"><b>${minutes(r.time)}</b><span>${r.name}</span><small>${days ? (days === 1 ? '翌日 ' : days + '日後 ') : ''}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 着</small><small>${r.km.toFixed(r.km < 10 ? 1 : 0)} km ・ ${r.toll ? '有料道路あり' : '有料道路なし'}</small><small class="fee">${feeText(r)}${r.ferry ? "（フェリー代は別）" : ""}</small>${selected && openAt(selected, at) === false ? '<small class="warn">到着時は営業時間外です</small>' : ''}</button>`;
+  }).join('') + feeDetail(routes[routeIndex]) + `<small style="margin-top:8px">渋滞と充電時間を含まない目安です。${routes.length < 3 ? '似た経路を除いたため' + routes.length + '件です。' : ''}</small>`;
   $('routes').onclick = e => { const b = e.target.closest('button'); if (!b) return; routeIndex = +b.dataset.route; showRoutes(); $('routes').querySelector(`[data-route="${routeIndex}"]`).focus({ preventScroll: true }); };
   drawRoutes();
 }
@@ -192,7 +225,7 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
 map.touchZoomRotate.enableRotation();
-const geojson = n => ({ type: 'FeatureCollection', features: stations.filter(s => s.network === n).map(s => ({
+const geojson = (n, every) => ({ type: 'FeatureCollection', features: stations.filter(s => s.network === n && (every || usable(s))).map(s => ({
   type: 'Feature', geometry: { type: 'Point', coordinates: [s.coordinate.longitude, s.coordinate.latitude] },
   properties: { id: s.id, off: !!s.isSuspended } })) });
 const pin = (color, big) => {
@@ -226,7 +259,7 @@ function addStations() {
     map.addLayer({ id: n + '-pin', type: 'symbol', source: n, filter: ['!', ['has', 'point_count']],
       layout: { 'icon-image': ['case', ['get', 'off'], 'pin-off', 'pin-' + n], 'icon-allow-overlap': true } });
   }
-  map.addSource('all', { type: 'geojson', data: { type: 'FeatureCollection', features: Object.keys(NET).flatMap(n => geojson(n).features.map(f => ({ ...f, properties: { ...f.properties, n } }))) } });
+  map.addSource('all', { type: 'geojson', data: { type: 'FeatureCollection', features: Object.keys(NET).flatMap(n => geojson(n, true).features.map(f => ({ ...f, properties: { ...f.properties, n } }))) } });
   map.addLayer({ id: 'selected', type: 'symbol', source: 'all', filter: ['==', ['get', 'id'], selected ? selected.id : ''],
     layout: { 'icon-image': ['concat', 'big-', ['get', 'n']], 'icon-allow-overlap': true } });
   applyFilter();

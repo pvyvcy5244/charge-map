@@ -351,7 +351,7 @@ function showRoutes() {
   $('routes').innerHTML = routes.map((r, i) => {
     const at = new Date(Date.now() + r.time * 1000), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
     return `<button data-route="${i}" aria-pressed="${i === routeIndex}"><b>${minutes(r.time)}</b><span>${r.name}</span><small>${days ? (days === 1 ? '翌日 ' : days + '日後 ') : ''}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 着</small><small>${r.km.toFixed(r.km < 10 ? 1 : 0)} km ・ ${r.toll ? '有料道路あり' : '有料道路なし'}</small><small class="fee">${feeText(r)}${r.ferry ? "（フェリー代は別）" : ""}</small>${selected && openAt(selected, at) === false ? '<small class="warn">到着時は営業時間外です</small>' : ''}</button>`;
-  }).join('') + seekBox(routes.more) + highwayList(routes[routeIndex]) + feeDetail(routes[routeIndex]) + `<small style="margin-top:8px">渋滞と充電時間を含まない目安です。同じ道になった経路は1件にまとめています。</small>`;
+  }).join('') + seekBox(routes.more) + highwayList(routes[routeIndex]) + feeDetail(routes[routeIndex]) + `<small style="margin-top:8px">渋滞と充電時間を含まない目安です。${here && target ? `<a href="https://www.google.com/maps/dir/?api=1&origin=${here.latitude},${here.longitude}&destination=${target.latitude},${target.longitude}&travelmode=driving" target="_blank" rel="noopener">いまの渋滞を含めた時間をGoogleマップで見る</a><br>` : ''}同じ道になった経路は1件にまとめています。</small>`;
   $('routes').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.seek) { seek(b.dataset.seek); return; } routeIndex = +b.dataset.route; showRoutes(); $('routes').querySelector(`[data-route="${routeIndex}"]`).focus({ preventScroll: true }); };
   drawRoutes();
 }
@@ -388,7 +388,7 @@ const badge = color => {
   g.shadowColor = '#0006'; g.shadowBlur = 6; g.fillStyle = '#fff'; g.beginPath(); g.arc(44, 44, 37, 0, 7); g.fill();
   g.shadowColor = 'transparent'; g.fillStyle = color; g.beginPath(); g.arc(44, 44, 32, 0, 7); g.fill(); return g.getImageData(0, 0, 88, 88);
 };
-// 角丸の標識: SA・PA は青い「P」、高速の入口は緑の上向き矢印
+// 角丸の標識: SA は青い「S」、PA は青い「P」、高速の入口は緑の上向き矢印
 const sign = (color, draw) => {
   const c = document.createElement('canvas'); c.width = c.height = 56; const g = c.getContext('2d');
   g.shadowColor = '#0006'; g.shadowBlur = 5; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(5, 5, 46, 46, 12); g.fill();
@@ -402,8 +402,9 @@ const plate = color => {
   g.fillStyle = color; g.beginPath(); g.roundRect(3, 3, 26, 26, 7); g.fill(); return g.getImageData(0, 0, 32, 32);
 };
 const STAR = 'M28 12l4.700 10.300 11.300 1.200-8.500 7.500 2.500 11L28 36.300 18 42l2.500-11-8.500-7.500 11.300-1.200z';
+const letter = t => sign('#1f5fbf', g => { g.font = '700 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 28.5, 30); });
 const SIGNS = {
-  sapa: () => sign('#1f5fbf', g => { g.font = '700 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', 28.5, 30); }),
+  sapa: () => letter('P'), sa: () => letter('S'),
   best: () => sign('#d9480f', g => g.fill(new Path2D(STAR))),
   sights: () => sign('#a8620a', g => { g.fill(new Path2D('M14 23h6l3-4h10l3 4h6v18H14z')); g.fillStyle = '#a8620a'; g.beginPath(); g.arc(28, 31, 6, 0, 7); g.fill(); }),
   entrances: () => sign('#0b7a4b', g => g.fill(new Path2D('M28 14 41 28H33V42H23V28H15z'))),
@@ -424,12 +425,12 @@ function addStations() {
   const font = ['Noto Sans Bold'];
   for (const [name, image] of [['pin-off', pin('#74747a')], ...Object.keys(NET).flatMap(n => [['pin-' + n, pin(NET[n][2])], ['big-' + n, pin(NET[n][2], true)], ['badge-' + n, badge(NET[n][2])]])])
     if (!map.hasImage(name)) map.addImage(name, image, { pixelRatio: 2 });
+  for (const n in SIGNS) if (!map.hasImage('sign-' + n)) map.addImage('sign-' + n, SIGNS[n](), { pixelRatio: 2 });
   for (const n in ROAD) {
-    if (!map.hasImage('sign-' + n)) map.addImage('sign-' + n, SIGNS[n](), { pixelRatio: 2 });
     map.addSource(n, { type: 'geojson', data: roadData(n) });
   }
   const roadLayer = (id, source, minzoom, named, filter) => map.addLayer({ id, type: 'symbol', source, minzoom, ...(filter && { filter }),
-    layout: { 'icon-image': 'sign-' + source, 'icon-size': source === 'entrances' ? ['interpolate', ['linear'], ['zoom'], 10.5, .55, 12, .7, 14, 1] : ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-padding': 0, 'icon-allow-overlap': source === 'sapa' ? ['step', ['zoom'], false, 11, true] : false, 'text-field': inTurn(named, ['get', 'label']), 'text-font': font, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true, 'text-max-width': 9 },
+    layout: { 'icon-image': 'sign-' + (id === 'sa-pin' ? 'sa' : source), 'icon-size': source === 'entrances' ? ['interpolate', ['linear'], ['zoom'], 10.5, .55, 12, .7, 14, 1] : ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-padding': 0, 'icon-allow-overlap': source === 'sapa' ? ['step', ['zoom'], false, 11, true] : false, 'text-field': inTurn(named, ['get', 'label']), 'text-font': font, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true, 'text-max-width': 9 },
     paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
   GREENS.forEach((c, i) => { if (!map.hasImage('way-' + i)) map.addImage('way-' + i, plate(c[2]), { pixelRatio: 2, stretchX: [[14, 18]], stretchY: [[14, 18]], content: [8, 6, 24, 26] }); });
   map.addSource('names', { type: 'geojson', data: nameData() });

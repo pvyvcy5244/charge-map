@@ -286,6 +286,7 @@ const feeText = r => r.fee === undefined ? '料金を計算中…' : !r.fee ? '�
   : !r.toll ? '高速料金 0円' : r.fee.items.length ? '約' + price(r.fee.yen) + (r.fee.missing.length ? '＋α' : '') : '料金は不明';
 const same = (a, b) => Math.abs(a.time - b.time) < 60 && Math.abs(a.km - b.km) < .5;
 const WIDE = { use_highways: .5, use_tolls: 0, maneuver_penalty: 60, service_penalty: 120 }; // 曲がる回数と細い道を減らす
+const WIDE_HIGHWAY = { ...WIDE, use_highways: 1, use_tolls: 1 }; // 高速までの一般道も、細い道と曲がる回数を減らす
 async function findRoutes() {
   if (!here) { toast('現在地が必要です。右上の矢印ボタンを押して、位置情報を許可してください。'); return; }
   const to = target, from = here, button = $('calc');
@@ -301,11 +302,13 @@ async function findRoutes() {
   try {
     const [best, ...others] = await ask(from, to, { use_highways: 1, use_tolls: 1 }, { alternates: 2 }); if (gone()) return;
     add(best.highway || best.toll ? '高速優先' : 'おすすめ', best);
+    const [both] = best.highway || best.toll ? await ask(from, to, WIDE_HIGHWAY).catch(() => []) : []; if (gone()) return;
+    if (both?.highway || both?.toll) add('大通り＋高速', both, true);
     const [broad] = await ask(from, to, WIDE).catch(() => []); if (gone()) return;
     add('大通り優先', broad, true);
     const [local] = await ask(from, to, { use_highways: 0, use_tolls: 0 }).catch(() => []); if (gone()) return;
     if (local) add(local.highway || local.toll ? '一般道優先' : '一般道のみ', local, true);
-    others.forEach(r => { if (list.length < 4) add('別ルート', r); });
+    others.forEach(r => { if (list.length < 5) add('別ルート', r); });
     if (list.length < 3) { const [short] = await ask(from, to, { shortest: true }).catch(() => []); if (gone()) return; add('距離が最短', short); }
   } catch (e) { failed = e; }
   if (gone()) return;
@@ -347,9 +350,11 @@ async function seek(kind) {
     more.companies = !failed;
   }
   // 高速をほとんど使わない、遠回りすぎる、無料の道と時間が変わらない、料金が一部不明、のどれかなら勧めない
-  const found = pool.filter(r => r.fee.items.length && !r.fee.missing.length && !r.ferry === !best.ferry
+  let found = pool.filter(r => r.fee.items.length && !r.fee.missing.length && !r.ferry === !best.ferry
     && r.fee.km > r.km * .35 && r.time < best.time * 1.5 && (!free || r.time < free.time * .85) && (kind === 'cheap' || r.fee.companies.length === 1))
     .sort((a, b) => a.fee.yen - b.fee.yen || a.time - b.time)[0];
+  // すでに一覧にある有料ルートのほうが安ければ、そちらを安い高速とする
+  if (kind === 'cheap' && found) for (const r of mine) if (r.toll && r.fee?.items.length && !r.fee.missing.length && r.fee.yen < found.fee.yen) found = r;
   more.busy = '';
   if (failed && !found) { showRoutes(); toast('検索が途中で失敗しました。少し待ってから、もう一度お試しください。'); return; }
   more.done[kind] = true;

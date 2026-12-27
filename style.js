@@ -44,8 +44,8 @@ async function mapStyle(dark) {
         : /casing/.test(id) ? c.roadEdge : c.road;
     } else if (l.type === 'symbol') {
       const layout = l.layout ||= {};
-      // 高速は番号の札の代わりに、番号つきの名前を出す（app.js の way-name）
-      if (/shield/.test(id)) { l.filter = ['all', l.filter, ['!=', ['get', 'class'], 'motorway']]; continue; }
+      if (/shield/.test(id)) { l.layout = { ...l.layout, visibility: 'none' }; continue; } // 道路の番号（国道○号など）は出さない
+      if (l['source-layer'] === 'transportation_name') { const plain = ['!', ['in', '号', ['to-string', ['get', 'name']]]]; l.filter = l.filter ? ['all', l.filter, plain] : plain; }
       p['text-color'] = /water/.test(id) ? c.waterText : c.text;
       p['text-halo-color'] = c.halo;
       // 日本語名を優先し、ローマ字の併記をやめる

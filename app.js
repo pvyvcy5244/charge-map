@@ -7,7 +7,7 @@ const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
 const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所' };
-const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)]);
+const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => n !== 'chademo')); // チャデモは最初は出さない
 let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [] };
 
 const toast = text => {
@@ -412,6 +412,8 @@ const roadData = n => ({ type: 'FeatureCollection', features: roads[n].map((r, i
 const nameData = () => ({ type: 'FeatureCollection', features: roads.names.map(([name, ref, lat, lng, rank]) => ({ type: 'Feature',
   properties: { text: (/^[EC]\d/.test(ref) ? ref + ' ' : '') + name, green: greenOf(name, ref), rank }, geometry: { type: 'Point', coordinates: [lng, lat] } })) });
 const inTurn = (zoom, size) => ['step', ['zoom'], '', zoom, size];
+// 広域では充電スポットの印を小さくする
+const byZoom = (...sizes) => ['interpolate', ['linear'], ['zoom'], ...[5, 8, 11, 13].flatMap((z, i) => [z, sizes[i]])];
 function addStations() {
   map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   const round = { 'line-cap': 'round', 'line-join': 'round' }, main = ['==', ['get', 'on'], true];
@@ -443,9 +445,9 @@ function addStations() {
   for (const n in NET) {
     map.addSource(n, { type: 'geojson', data: geojson(n), cluster: true, clusterRadius: 46, clusterMaxZoom: 12 });
     map.addLayer({ id: n + '-cluster', type: 'symbol', source: n, filter: ['has', 'point_count'],
-      layout: { 'icon-image': 'badge-' + n, 'icon-allow-overlap': true, 'text-field': ['get', 'point_count_abbreviated'], 'text-font': font, 'text-size': 14, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
+      layout: { 'icon-image': 'badge-' + n, 'icon-size': byZoom(.5, .58, .8, 1), 'icon-allow-overlap': true, 'text-field': ['get', 'point_count_abbreviated'], 'text-font': font, 'text-size': byZoom(9, 10, 12, 14), 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
     map.addLayer({ id: n + '-pin', type: 'symbol', source: n, filter: ['!', ['has', 'point_count']],
-      layout: { 'icon-image': ['case', ['get', 'off'], 'pin-off', 'pin-' + n], 'icon-allow-overlap': true } });
+      layout: { 'icon-image': ['case', ['get', 'off'], 'pin-off', 'pin-' + n], 'icon-size': byZoom(.45, .55, .8, 1), 'icon-allow-overlap': true } });
   }
   map.addSource('all', { type: 'geojson', data: { type: 'FeatureCollection', features: Object.keys(NET).flatMap(n => geojson(n, true).features.map(f => ({ ...f, properties: { ...f.properties, n } }))) } });
   map.addLayer({ id: 'selected', type: 'symbol', source: 'all', filter: ['==', ['get', 'id'], selected ? selected.id : ''],

@@ -165,8 +165,15 @@ async function showPhoto(charger) {
 
 // ── 詳細カード ──
 const padding = () => wide.matches ? { left: 380, top: 0, right: 0, bottom: 0 } : { left: 0, top: 0, right: 0, bottom: innerHeight * .46 };
+let cardRef = null; // いまのカードの場所（保存して、あとで開き直すための情報）
+const openRef = ref => {
+  if (ref?.type === 'station') { const s = stations.find(s => s.id === ref.id); if (s) select(s); return !!s; }
+  if (ref?.type === 'road') { const r = roads[ref.source].find(r => r.name === ref.name && sameAt(r.coordinate, ref.coordinate)); if (r) selectRoad(r); return !!r; }
+  if (ref?.type === 'place') { selectPlace(ref); return true; }
+  return false;
+};
 function select(s, move) {
-  target = s && s.coordinate; showMarker(null); showTrip();
+  target = s && s.coordinate; cardRef = s && { type: 'station', id: s.id }; showMarker(null); showTrip();
   selected = s; $('card').hidden = !s; $('finder').hidden = !!s;
   if (map.getLayer('selected')) map.setFilter('selected', ['==', ['get', 'id'], s ? s.id : '']);
   if (!s) return;
@@ -198,20 +205,31 @@ const viasChanged = () => {
   clearRoutes(); showTrip();
   if (again && here) { dest.open(); findRoutes(); } else if (dest) dest.open(); else if (target) reopen();
 };
+// 充電スポットを経由地にするときの充電時間（分）。所要時間と到着時刻に足す
+const STAYS = [10, 20, 30, 40], MAX_VIAS = 8; // 経路サーバーは、現在地と目的地を含めて10地点まで
+let stay = 30;
+const staying = () => vias.reduce((sum, v) => sum + (v.stay || 0) * 60, 0);
+const setStay = (v, value) => { if (v) v.stay = value; showTrip(); if (onDest() && routes.length) showRoutes(); };
 const toggleVia = name => {
   if ($('q').value) { $('q').value = ''; places = []; renderList(); applyFilter(); }
   const i = vias.findIndex(v => sameAt(v.coordinate, target));
   if (i >= 0) { vias.splice(i, 1); toast(`「${name}」を経由地から外しました。`); viasChanged(); return; }
-  if (vias.length >= 3) { toast('経由地は3か所までです。'); return; }
+  if (vias.length >= MAX_VIAS) { toast(`経由地は${MAX_VIAS}か所までです。`); return; }
   if (onDest()) setDest(null); // 目的地だった場所を経由地に変える
-  vias.push({ name, coordinate: target, open: reopen });
+  vias.push({ name, coordinate: target, ref: cardRef, open: reopen, ...(selected && { stay }) });
   if (dest) { toast(`「${name}」を経由地に追加しました。`); viasChanged(); }
   else { select(null); toast(`「${name}」を経由地に追加しました。次に、目的地をタッチするか検索してください。`); }
 };
 const bindCard = name => {
   $('close').onclick = closeCard;
   $('addvia').onclick = () => toggleVia(name);
-  $('calc').onclick = () => { if (!onDest()) { if (here) setDest({ name, target, open: reopen }); } findRoutes(); };
+  if ($('stay')) $('stay').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    stay = +b.dataset.stay; setStay(vias.find(v => sameAt(v.coordinate, target)), stay);
+    for (const x of $('stay').querySelectorAll('button')) x.setAttribute('aria-pressed', x === b);
+  };
+  $('vias').onchange = e => { const v = stops()[e.target.dataset.i]; if (v) { stay = +e.target.value; setStay(v, stay); } };
+  $('calc').onclick = () => { if (!onDest()) { if (here) setDest({ name, target, ref: cardRef, open: reopen }); } findRoutes(); };
   $('vias').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     const i = vias.findIndex(v => sameAt(v.coordinate, stops()[b.dataset.i].coordinate));
@@ -221,13 +239,13 @@ const bindCard = name => {
   if (onDest() && routes.length) showRoutes();
 };
 // 一覧の上に出す、目的地と経由地のまとめ。押すと目的地のカードに戻る
-const tripText = () => vias.map((v, i) => `${i + 1}. ${v.name}`).join('、');
+const tripText = () => vias.map((v, i) => `${i + 1}. ${v.name}${v.stay ? `（充電${v.stay}分）` : ''}`).join('、');
 function showTrip() {
   $('trip').hidden = !dest && !vias.length;
   $('trip-open').innerHTML = dest ? `<b>目的地: ${esc(dest.name)}</b><small>${vias.length ? '経由地 ' + esc(tripText()) : '通りたい場所をタッチすると、経由地に追加できます'}</small>`
     : `<b>経由地 ${esc(tripText())}</b><small>次に、目的地をタッチするか検索してください</small>`;
   $('trip-open').disabled = !dest;
-  showVias();
+  showVias(); keep();
 }
 $('trip-open').onclick = () => dest?.open();
 $('trip-clear').onclick = () => { vias = []; setDest(null); };
@@ -243,7 +261,8 @@ const googleRoute = to => `https://www.google.com/maps/dir/?api=1${here ? '&orig
 const goBox = to => `<div class="go"><a href="https://maps.apple.com/?daddr=${to}&dirflg=d">経路（Apple${stops().length ? '・経由なし' : ''}）</a><a href="${googleRoute(to)}">経路（Google）</a></div>`;
 function selectPlace(p, move) {
   select(null); target = p.coordinate;
-  if (!dest && !p.kind) setDest({ name: p.name, target, open: () => selectPlace(p) }); // 検索・長押しで選んだ場所
+  cardRef = p.kind ? { type: 'road', source: Object.keys(ROAD).find(n => roads[n].includes(p)), name: p.name, coordinate: target } : { type: 'place', name: p.name, coordinate: target };
+  if (!dest && !p.kind) setDest({ name: p.name, target, ref: cardRef, open: () => selectPlace(p) }); // 検索・長押しで選んだ場所
   showMarker(onDest() ? null : target);
   $('card').hidden = false; $('finder').hidden = true;
   const to = target.latitude + ',' + target.longitude, photo = p.kind && p.kind !== 'entrances' ? photoBox(p, p.name) : '';
@@ -288,12 +307,12 @@ const readRoads = data => {
 
 // ── 経路の比較（Valhalla の公開サーバー。渋滞は含まない） ──
 const viaButton = () => {
-  const added = vias.some(v => sameAt(v.coordinate, target));
-  return `<button id="addvia" class="${dest && !onDest() && !added ? 'main' : ''}">${added ? '経由地から外す' : onDest() ? 'ここを経由地に変える' : '＋ 経由地に追加'}</button>`;
+  const added = vias.find(v => sameAt(v.coordinate, target)), now = added?.stay || stay;
+  return (selected && !onDest() ? `<div id="stay" role="group" aria-label="経由地にするときの充電時間"><span>充電時間</span>${STAYS.map(m => `<button data-stay="${m}" aria-pressed="${m === now}">${m}分</button>`).join('')}</div>` : '') + `<button id="addvia" class="${dest && !onDest() && !added ? 'main' : ''}">${added ? '経由地から外す' : onDest() ? 'ここを経由地に変える' : '＋ 経由地に追加'}</button>`;
 };
 const calcText = () => dest && !onDest() ? '目的地をここに変えて比べる' : dest?.busy ? '経路を計算中…' : routes.length ? '計算し直す' : '所要時間と料金を比べる';
 const routeBox = () => `<div id="route"><div id="vias">${stops().map((v, i) =>
-  `<div><i class="via">${i + 1}</i><span>${esc(v.name)}</span>${i ? `<button data-do="up" data-i="${i}" aria-label="${esc(v.name)}を先にする">↑</button>` : ''}<button data-do="del" data-i="${i}" aria-label="${esc(v.name)}を経由地から外す">×</button></div>`).join('')}</div>
+  `<div><i class="via">${i + 1}</i><span>${esc(v.name)}${v.stay ? `<label>充電 <select data-i="${i}" aria-label="${esc(v.name)}での充電時間">${STAYS.map(m => `<option value="${m}"${m === v.stay ? ' selected' : ''}>${m}分</option>`).join('')}</select></label>` : ''}</span>${i ? `<button data-do="up" data-i="${i}" aria-label="${esc(v.name)}を先にする">↑</button>` : ''}<button data-do="del" data-i="${i}" aria-label="${esc(v.name)}を経由地から外す">×</button></div>`).join('')}</div>
   <button id="calc" class="${dest && !onDest() ? 'sub' : 'main'}"${onDest() && dest.busy ? ' disabled' : ''}>${calcText()}</button><div id="routes"></div></div>`;
 const showCalc = () => { if (onDest() && $('calc')) { $('calc').disabled = dest.busy; $('calc').textContent = calcText(); } };
 const clearRoutes = () => { routes = []; routeIndex = 0; drawRoutes(); };
@@ -311,7 +330,7 @@ async function ask(from, to, options, { alternates, avoid } = {}) {
     const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)), { signal: stop.signal });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
-    return [data, ...(data.alternates || [])].map(({ trip }) => ({ time: trip.summary.time, km: trip.summary.length, toll: trip.summary.has_toll, highway: trip.summary.has_highway, ferry: trip.summary.has_ferry, shapes: trip.legs.map(l => l.shape), legs: trip.legs.map(l => l.summary.time), line: trip.legs.flatMap(l => decode(l.shape)) }));
+    return [data, ...(data.alternates || [])].map(({ trip }) => ({ time: trip.summary.time, km: trip.summary.length, toll: trip.summary.has_toll, highway: trip.summary.has_highway, ferry: trip.summary.has_ferry, shapes: trip.legs.map(l => l.shape), legs: trip.legs.map(l => l.summary.time), fast: trip.legs.map(l => l.summary.has_toll || l.summary.has_highway), kms: trip.legs.map(l => l.summary.length), line: trip.legs.flatMap(l => decode(l.shape)) }));
   } finally { clearTimeout(timer); }
 }
 // 経路が通る道路を1本ずつ調べて、高速料金の目安を出す
@@ -327,9 +346,12 @@ async function trace(shape, signal) {
 }
 async function addToll(r) {
   if (!r.toll) { r.fee = { yen: 0, items: [], missing: [], km: 0, companies: [] }; return; }
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
   try {
-    const parts = await Promise.all(r.shapes.map(shape => trace(shape, stop.signal)));
+    // 高速も有料道路も通らない区間は調べず、一般道1本として扱う。サーバーに負担をかけないよう、同時に調べるのは3区間まで
+    const parts = r.shapes.map((shape, i) => { if (r.fast[i]) return null; const line = decode(shape); return { line, edges: [{ length: r.kms[i], road_class: 'local', toll: false, names: [], begin_shape_index: 0, end_shape_index: line.length - 1 }] }; });
+    const rest = parts.flatMap((p, i) => p ? [] : [i]);
+    await Promise.all([0, 1, 2].map(async () => { while (rest.length) { const i = rest.shift(); parts[i] = await trace(r.shapes[i], stop.signal); } }));
     r.trace = { edges: [], line: [] }; // 経由地ごとに分かれた区間をつなげる
     for (const p of parts) {
       const shift = r.trace.line.length;
@@ -434,7 +456,7 @@ const seekBox = more => {
 const minutes = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + '分' : Math.floor(m / 60) + '時間' + (m % 60 ? m % 60 + '分' : ''); };
 // 選んだ経路が通る高速（1km以上）を、地図と同じ色の丸を付けて順に並べる
 const clock = seconds => { const d = new Date(Date.now() + seconds * 1000); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
-const viaTimes = r => { let t = 0; return r && vias.length ? `<div class="box"><dl>${vias.map((v, i) => `<dt>${i + 1}. ${esc(v.name)}</dt><dd>${clock(t += r.legs[i])} 着</dd>`).join('')}</dl></div>` : ''; };
+const viaTimes = r => { let t = 0; return r && vias.length ? `<div class="box"><dl>${vias.map((v, i) => `<dt>${i + 1}. ${esc(v.name)}</dt><dd>${clock(t += r.legs[i])} 着${v.stay ? ` → ${clock(t += v.stay * 60)} 発` : ''}</dd>`).join('')}</dl></div>` : ''; };
 const highwayList = r => {
   const seen = new Map();
   for (const e of r?.trace?.edges || []) {
@@ -450,11 +472,11 @@ const feeDetail = r => !r?.toll || !r.fee ? '' : `<div class="box"><dl>${r.fee.i
 function showRoutes() {
   if (!onDest() || !$('routes')) { drawRoutes(); return; }
   $('routes').innerHTML = routes.map((r, i) => {
-    const at = new Date(Date.now() + r.time * 1000), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
-    return `<button data-route="${i}" aria-pressed="${i === routeIndex}"><b>${minutes(r.time)}</b><span>${r.name}</span><small>${days ? (days === 1 ? '翌日 ' : days + '日後 ') : ''}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 着</small><small>${r.km.toFixed(r.km < 10 ? 1 : 0)} km ・ ${r.toll ? '有料道路あり' : '有料道路なし'}</small><small class="fee">${feeText(r)}${r.ferry ? "（フェリー代は別）" : ""}</small>${selected && openAt(selected, at) === false ? '<small class="warn">到着時は営業時間外です</small>' : ''}</button>`;
-  }).join('') + seekBox(routes.more) + viaTimes(routes[routeIndex]) + highwayList(routes[routeIndex]) + feeDetail(routes[routeIndex]) + `<small style="margin-top:8px">渋滞と充電時間を含まない目安です。${here && target ? `<a href="${googleRoute(at(target))}" target="_blank" rel="noopener">いまの渋滞を含めた時間をGoogleマップで見る</a><br>` : ''}同じ道になった経路は1件にまとめています。</small>`;
+    const wait = staying(), at = new Date(Date.now() + (r.time + wait) * 1000), days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+    return `<button data-route="${i}" aria-pressed="${i === routeIndex}"><b>${minutes(r.time + wait)}</b><span>${r.name}</span><small>${days ? (days === 1 ? '翌日 ' : days + '日後 ') : ''}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 着</small><small>${r.km.toFixed(r.km < 10 ? 1 : 0)} km ・ ${r.toll ? '有料道路あり' : '有料道路なし'}</small>${wait ? `<small class="charge">運転 ${minutes(r.time)} ＋ 充電 ${minutes(wait)}</small>` : ''}<small class="fee">${feeText(r)}${r.ferry ? "（フェリー代は別）" : ""}</small>${selected && openAt(selected, at) === false ? '<small class="warn">到着時は営業時間外です</small>' : ''}</button>`;
+  }).join('') + seekBox(routes.more) + viaTimes(routes[routeIndex]) + highwayList(routes[routeIndex]) + feeDetail(routes[routeIndex]) + `<small style="margin-top:8px">${staying() ? '渋滞を含まない目安です。充電時間は、経由地で選んだ分だけ足しています。' : '渋滞と充電時間を含まない目安です。'}${here && target ? `<a href="${googleRoute(at(target))}" target="_blank" rel="noopener">いまの渋滞を含めた時間をGoogleマップで見る</a><br>` : ''}同じ道になった経路は1件にまとめています。</small>`;
   $('routes').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.seek) { seek(b.dataset.seek); return; } routeIndex = +b.dataset.route; showRoutes(); $('routes').querySelector(`[data-route="${routeIndex}"]`).focus({ preventScroll: true }); };
-  drawRoutes();
+  drawRoutes(); keep();
 }
 function drawRoutes() {
   map.getSource('routes')?.setData({ type: 'FeatureCollection', features: routes.map((r, i) => ({ type: 'Feature', properties: { on: i === routeIndex }, geometry: { type: 'LineString', coordinates: r.line } })) });
@@ -613,6 +635,44 @@ geo.on('error', e => {
 });
 $('locate').onclick = () => { if (!geo.trigger()) toast('この端末では現在地を利用できません。'); };
 
+// ── 続きから再開 ──
+// iPhoneは、ほかのアプリを使っている間にページを閉じて読み直すことがある。使っていた状態をこの端末の中だけに残し、24時間以内なら元に戻す
+const KEEP = 'chargeMap', KEEP_MS = 864e5;
+let restored = false, keepTimer;
+const keepNow = () => {
+  if (!restored) return; // 読み込みが終わる前に、空の状態で上書きしない
+  const place = v => ({ name: v.name, ref: v.ref, stay: v.stay, coordinate: v.coordinate || v.target }), c = map.getCenter();
+  const state = { at: Date.now(), on: [...on], filters: { when, until, park, count }, stay, stop, q: $('q').value, dest: dest && place(dest), vias: vias.map(place), card: target && cardRef, scroll: $('card').scrollTop,
+    view: [c.lng, c.lat, map.getZoom(), map.getBearing()], here, routeIndex };
+  const more = routes.more && { ...routes.more, best: routes.indexOf(routes.more.best), pool: null, busy: '' };
+  // 計算が終わった経路だけを残す。線は shapes から作り直せるので省く
+  const done = dest && !dest.busy && routes.length && routes.every(r => r.fee !== undefined) && { more: more?.best >= 0 ? more : null, routes: routes.map(({ line, ...r }) => r) };
+  try { localStorage.setItem(KEEP, JSON.stringify({ ...state, done })); } catch { try { localStorage.setItem(KEEP, JSON.stringify(state)); } catch {} } // 容量を超えたら、経路は省く
+};
+function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(keepNow, 800); }
+addEventListener('pagehide', keepNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
+map.on('moveend', keep);
+const saved = (() => { try { const s = JSON.parse(localStorage.getItem(KEEP)); return s && Date.now() - s.at < KEEP_MS ? s : null; } catch { return null; } })();
+if (saved) { on.clear(); saved.on.forEach(n => on.add(n)); }
+const restore = () => {
+  const s = saved; restored = true; if (!s) return;
+  for (const id of ['when', 'until', 'park', 'count']) { $(id).value = String(s.filters[id]); $('filters').onchange(); }
+  $('q').value = s.q || ''; renderList(); applyFilter();
+  stay = s.stay || stay; here ||= s.here;
+  const reopenable = v => ({ ...v, open: () => { if (!openRef(v.ref)) selectPlace({ name: v.name, coordinate: v.coordinate }); } });
+  vias = s.vias.map(reopenable);
+  if (s.dest) dest = { ...reopenable(s.dest), target: s.dest.coordinate };
+  if (dest && s.done) {
+    routes = s.done.routes.map(r => ({ ...r, line: r.shapes.flatMap(decode) })); routeIndex = s.routeIndex;
+    if (s.done.more) routes.more = { ...s.done.more, best: routes[s.done.more.best] };
+  }
+  showTrip(); drawRoutes();
+  if (s.card && openRef(s.card)) $('card').scrollTop = s.scroll;
+  setStop(s.stop);
+  map.jumpTo({ center: s.view.slice(0, 2), zoom: s.view[2], bearing: s.view[3], padding: padding() });
+};
+
 // ── 起動 ──
 async function loadStyle() {
   const style = await mapStyle(dark.matches);
@@ -625,10 +685,16 @@ dark.addEventListener('change', () => loadStyle().catch(() => {}));
     const r = await fetch('stations.json'); if (!r.ok) throw new Error(r.status);
     stations = await r.json(); renderChips(); renderList();
   } catch { $('list').innerHTML = '<p class="none">充電スポットを読み込めませんでした。再読み込みしてください。</p>'; }
-  fetch('highway.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readRoads(d)); for (const n of ['sapa', 'entrances']) map.getSource(n)?.setData(roadData(n)); map.getSource('names')?.setData(nameData()); }).catch(() => toast('SA・PAと高速入口を読み込めませんでした。'));
-  fetch('spots.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readSpots(d)); for (const n of ['best', 'sights']) map.getSource(n)?.setData(roadData(n)); }).catch(() => toast('観光名所を読み込めませんでした。'));
+  const extra = [fetch('highway.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readRoads(d)); for (const n of ['sapa', 'entrances']) map.getSource(n)?.setData(roadData(n)); map.getSource('names')?.setData(nameData()); }).catch(() => toast('SA・PAと高速入口を読み込めませんでした。')),
+  fetch('spots.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readSpots(d)); for (const n of ['best', 'sights']) map.getSource(n)?.setData(roadData(n)); }).catch(() => toast('観光名所を読み込めませんでした。'))];
   showJapan({ duration: 0 });
   await loadStyle().catch(() => { toast('地図を読み込めませんでした。通信状態を確認して、再読み込みしてください。'); });
   // 位置情報コントロールの準備完了後に、起動時の現在地表示を試みる
+  await Promise.all(extra); restore();
+  if (saved) { // 現在地の点は出すが、前に見ていた場所から地図を動かさない
+    const move = geo._updateCamera;
+    geo._updateCamera = () => { geo._updateCamera = move; map.fire('movestart'); };
+    for (const type of ['click', 'touchend']) $('locate').addEventListener(type, () => { geo._updateCamera = move; }, { once: true, capture: true });
+  }
   setTimeout(() => geo.trigger(), 600);
 })();

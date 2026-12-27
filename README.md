@@ -10,8 +10,13 @@
     データを使う場合は同ページの利用規約に従うこと。`tools/build_emp.py` で更新
     - 一覧に緯度経度はないため、国土地理院の住所検索と `tools/positions.json`（[Overture Maps](https://overturemaps.org) などで確認した座標）で補っている
   - 50kW以上のCHAdeMO（関西以外）: [Open Charge Map](https://openchargemap.org) contributors, CC BY 4.0。`tools/build_chademo.py` で抽出。掲載は一部のみ
+- SA・PAと高速入口: `highway.json`。[Overture Maps](https://overturemaps.org) 2026-12-16.0 / © OpenStreetMap contributors（ODbL 1.0）を加工。`highway.json` も ODbL 1.0 で提供する
+  - 入口は、一般道から高速の本線まで一方通行をたどって求めた位置（SA・PA内の合流路は除く）。地図上の接続点から名前を確認できないものは「〇〇付近の入口」と表示する
+  - 作り直し方: リポジトリの直下で `mkdir osm` のあと `tools/highway/1_download.py seg`・`inf`・`roads`、`2_entrances.py`、`3_names.py` の順に実行（要 pyarrow, shapely）
 - 目的地検索: 国土地理院の住所検索
 - 経路: FOSSGIS が運営する Valhalla の公開サーバー（渋滞は含まない。大量アクセスは不可）
+- 比べる経路: 高速優先、別ルート、一般道優先、大通り優先（曲がる回数と細い道を減らす。無料の道が中心）、安い高速、1つの会社の高速だけ。
+  後の2つは、料金を控えめにした経路と、ほかの会社の区間を避けた経路を候補にして、計算した料金で選ぶ。全国の全経路を調べるわけではないため、最安の保証はない
 - 高速料金: ETC・普通車・割引なしの概算（`toll.js`）。経路が通る道路名を Valhalla で調べ、NEXCO・阪神高速・首都高・本四高速などの公開資料の計算式を当てはめる。
   名古屋高速、播但連絡道路、東京湾アクアラインなど、式を用意していない道路は「計算対象外」と表示する
 - 営業時間: 出典ごとに違う表記を `hours.js` で読み取る。記載のないスポットは隠さず「営業時間の情報なし」と表示する

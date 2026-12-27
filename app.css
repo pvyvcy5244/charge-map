@@ -20,7 +20,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:p
 #q{flex:none;height:44px;border:0;border-radius:11px;background:var(--fill);padding:0 14px;width:100%}
 #chips{flex:none;display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
 #chips button{border-radius:22px;padding:0 12px;font-size:14px;font-weight:700;background:var(--fill)}#chips [aria-pressed=true]{background:var(--c);color:#fff}
-.supercharger{--c:var(--red)}.flash{--c:var(--blue)}.chademo{--c:#17804a}.place{--c:#8a3ab9}.off{--c:#74747a}
+.supercharger{--c:var(--red)}.flash{--c:var(--blue)}.chademo{--c:#17804a}.place{--c:#8a3ab9}.sapa{--c:#1f5fbf}.entrances{--c:#0b7a4b}.off{--c:#74747a}
 h2{font-size:18px;margin:14px 0 6px}
 #scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #list button{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -40,3 +40,4 @@ footer{font-size:12px;color:var(--sub);padding:8px 0 calc(8px + var(--bot))}a{co
 h3{font-size:14px;color:var(--sub);margin:14px 0 2px}
 #when{flex:none;height:40px;margin-top:8px;border:0;border-radius:20px;padding:0 12px;background:var(--fill);color:inherit;font-size:16px;align-self:flex-start;max-width:100%}#when.on{background:#0a66d8;color:#fff}
 #routes button .fee,#routes button .warn{grid-column:1/-1;text-align:start}#routes .fee{font-size:16px;font-weight:700;color:inherit}
+#spots button{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 0;border-bottom:1px solid var(--line)}.wait{margin:10px 0 0;font-size:14px;color:var(--sub)}

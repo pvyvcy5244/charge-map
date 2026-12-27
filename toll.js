@@ -31,6 +31,18 @@ const operator = (name, at) => {
   if (/自動車道|高速道路|第二京阪|第三京浜|京滋バイパス|横浜新道|横浜横須賀|小田原厚木|南阪奈|堺泉北|京葉道路|(^|\|)(E\d+A?|C[2-4])(\||$)/.test(name)) return 'nexco';
   return null;
 };
+const company = op => op === 'kinki' ? 'NEXCO' : TOLL[op][0]; // 近畿道・阪和道もNEXCOの道路
+// company と違う会社の区間を、およそ2kmごとに1点ずつ拾う（会社をそろえた経路を探すとき、避ける地点にする）
+function otherCompanies(edges, line, keep) {
+  const found = []; let run = 9;
+  for (const e of edges) {
+    const mid = line[Math.floor((e.begin_shape_index + e.end_shape_index) / 2)], op = e.toll && operator((e.names || []).join('|'), mid);
+    if (!op || (op !== 'other' && company(op) === keep)) continue;
+    if ((run += e.length) > 2) { found.push({ lon: mid[0], lat: mid[1] }); run = 0; }
+  }
+  const step = Math.max(1, found.length / 16);
+  return found.filter((_, i) => Math.floor(i / step) !== Math.floor((i - 1) / step));
+}
 const inCity = p => flat(p, [139.767, 35.681]) < 48 || flat(p, [135.5, 34.7]) < 35;
 
 // edges: Valhalla trace_attributes の edges、line: [経度, 緯度] の列
@@ -57,10 +69,11 @@ function tollOf(edges, line) {
     }
   }
   // 名前だけの短い断片（分岐部の別表記など）は数えない
-  const items = trips.filter(t => t.km > .3).map(t => ({ name: TOLL[t.op][0], yen: TOLL[t.op][1](t) }));
+  const used = trips.filter(t => t.km > .3), items = used.map(t => ({ name: TOLL[t.op][0], yen: TOLL[t.op][1](t) }));
   const merged = [...new Set(items.map(i => i.name))].map(name => ({ name, yen: items.filter(i => i.name === name).reduce((s, i) => s + i.yen, 0) }));
   const missing = [...other].filter(([, km]) => km > .3).map(([n]) => n.replace(/(高速|道路).*$/, '$1'));
   if (unknown > 1.5) missing.push('一部の有料道路');
-  return { yen: merged.reduce((s, i) => s + i.yen, 0), items: merged, missing: [...new Set(missing)] };
+  return { yen: merged.reduce((s, i) => s + i.yen, 0), items: merged, missing: [...new Set(missing)],
+    km: used.reduce((s, t) => s + t.km, 0), companies: [...new Set([...used].sort((a, b) => b.km - a.km).map(t => company(t.op)))] }; // 会社は距離の長い順
 }
-if (typeof module !== 'undefined') module.exports = { tollOf, TOLL };
+if (typeof module !== 'undefined') module.exports = { tollOf, TOLL, otherCompanies };

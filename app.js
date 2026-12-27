@@ -7,9 +7,9 @@ const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
 const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', rail: '電車' };
-const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => !['chademo', 'entrances', 'rail'].includes(n))); // チャデモ、高速入口、電車、高速の名前（names）は最初は出さない
+const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => !['chademo', 'entrances', 'rail'].includes(n))); // チャデモ、高速入口、電車、高速の名前（names）、有料道路の名前（tolls）は最初は出さない
 let vias = [], dest = null, reopen = null; // 経由地、目的地 { name, target, open, busy, run }、いまのカードを開き直す関数
-let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], rail: [] };
+let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], rail: [], tolls: [] };
 
 const toast = text => {
   $('toast').textContent = text; $('toast').hidden = false;
@@ -90,7 +90,7 @@ const renderList = () => {
 };
 const renderChips = () => {
   $('chips').innerHTML = Object.keys(NET).map(n => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${NET[n][0]} ${stations.filter(s => s.network === n && usable(s)).length}</button>`).join('')
-    + Object.entries({ ...ROAD, names: '高速の名前' }).map(([n, label]) => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${label}</button>`).join('');
+    + Object.entries({ ...ROAD, names: '高速の名前', tolls: '有料道路の名前' }).map(([n, label]) => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${label}</button>`).join('');
 };
 $('when').innerHTML = '<option value="">時間: 指定なし</option><option value="now">いま使える</option><option value="all">24時間</option>'
   + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h}:00に使える</option>`).join('');
@@ -548,8 +548,22 @@ const SIGNS = {
   entrances: () => sign('#0b7a4b', g => g.fill(new Path2D('M28 14 41 28H33V42H23V28H15z'))),
 };
 const roadData = n => ({ type: 'FeatureCollection', features: roads[n].map((r, i) => ({ type: 'Feature', properties: { i, label: r.label, sa: r.sa, big: r.big || 0 }, geometry: { type: 'Point', coordinates: [r.coordinate.longitude, r.coordinate.latitude] } })) });
-const nameData = () => ({ type: 'FeatureCollection', features: roads.names.map(([name, ref, lat, lng, rank]) => ({ type: 'Feature',
+const isToll = name => TOLL_NAME.some(w => name.includes(w)); // 高速と同じ規格の有料道路（箕面有料道路など）
+const nameData = () => ({ type: 'FeatureCollection', features: roads.names.filter(([name]) => !isToll(name)).map(([name, ref, lat, lng, rank]) => ({ type: 'Feature',
   properties: { text: (/^[EC]\d/.test(ref) ? ref + ' ' : '') + name, green: greenOf(name, ref), rank }, geometry: { type: 'Point', coordinates: [lng, lat] } })) });
+const tollData = () => ({ type: 'FeatureCollection', features: [...roads.tolls.filter(([name]) => !roads.names.some(([n]) => n === name)), ...roads.names.filter(([name]) => isToll(name)).map(([name, , lat, lng, rank]) => [name, lat, lng, Math.max(0, rank - 1)])]
+  .map(([text, lat, lng, rank]) => ({ type: 'Feature', properties: { text, rank }, geometry: { type: 'Point', coordinates: [lng, lat] } })) });
+// 地図にもともと書かれている有料道路の名前は隠し、オン・オフできる青い札だけにする
+let tollHidden = false;
+const hideTollLabels = () => {
+  if (tollHidden || !roads.tolls.length || !roads.names.length || !map.getSource('tolls')) return;
+  const names = [...new Set(tollData().features.map(f => f.properties.text))];
+  for (const l of map.getStyle().layers) if (l.type === 'symbol' && l['source-layer'] === 'transportation_name') {
+    const free = ['!', ['in', ['to-string', ['coalesce', ['get', 'name:ja'], ['get', 'name'], '']], ['literal', names]]];
+    map.setFilter(l.id, l.filter ? ['all', l.filter, free] : free);
+  }
+  tollHidden = true;
+};
 const inTurn = (zoom, size) => ['step', ['zoom'], '', zoom, size];
 // 広域では充電スポットの印を小さくする
 const byZoom = (...sizes) => ['interpolate', ['linear'], ['zoom'], ...[5, 8, 11, 13].flatMap((z, i) => [z, sizes[i]])];
@@ -583,6 +597,11 @@ function addStations() {
   for (const [rank, minzoom] of [[4, 12], [3, 10.7], [2, 9.5], [1, 8.2], [0, 6.8]]) map.addLayer({ id: 'way-name-' + rank, type: 'symbol', source: 'names', minzoom, filter: ['==', ['get', 'rank'], rank],
     layout: { 'icon-image': ['concat', 'way-', ['get', 'green']], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 2, 1, 2], 'icon-padding': 5, 'text-padding': 5, 'text-field': ['get', 'text'], 'text-font': font,
       'text-size': ['interpolate', ['linear'], ['zoom'], 7, 10, 13, 12.5], 'text-max-width': 30, 'text-variable-anchor': ['center', 'left', 'right', 'top', 'bottom'], 'text-radial-offset': .9 }, paint: { 'text-color': '#fff' } });
+  if (!map.hasImage('toll-plate')) map.addImage('toll-plate', plate('#1454b8'), { pixelRatio: 2, stretchX: [[14, 18]], stretchY: [[14, 18]], content: [8, 6, 24, 26] });
+  map.addSource('tolls', { type: 'geojson', data: tollData() }); tollHidden = false; hideTollLabels();
+  for (const [rank, minzoom] of [[3, 12.5], [2, 11.5], [1, 10.3], [0, 8.5]]) map.addLayer({ id: 'toll-name-' + rank, type: 'symbol', source: 'tolls', minzoom, filter: ['==', ['get', 'rank'], rank],
+    layout: { 'icon-image': 'toll-plate', 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 2, 1, 2], 'icon-padding': 5, 'text-padding': 5, 'text-field': ['get', 'text'], 'text-font': font,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 7, 10, 13, 12.5], 'text-max-width': 30, 'text-variable-anchor': ['center', 'left', 'right', 'top', 'bottom'], 'text-radial-offset': .9 }, paint: { 'text-color': '#fff' } });
   roadLayer('rail-pin', 'rail', 12.3, 13, ['<', ['get', 'big'], 3]);
   roadLayer('sights-pin', 'sights', 9.5, 11);
   roadLayer('best-pin', 'best', 7, 9);
@@ -608,6 +627,7 @@ function applyFilter() {
   for (const l of ['rail-local', 'rail-fast', 'rail-name']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on.has('rail') ? 'visible' : 'none');
   for (const n in NET) for (const l of ['-cluster', '-pin'])
     if (map.getLayer(n + l)) map.setLayoutProperty(n + l, 'visibility', on.has(n) ? 'visible' : 'none');
+  for (let i = 0; i < 4; i++) if (map.getLayer('toll-name-' + i)) map.setLayoutProperty('toll-name-' + i, 'visibility', on.has('tolls') ? 'visible' : 'none');
   for (let i = 0; i < 5; i++) if (map.getLayer('way-name-' + i)) map.setLayoutProperty('way-name-' + i, 'visibility', on.has('names') ? 'visible' : 'none');
   for (const l in ROAD_PIN) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on.has(ROAD_PIN[l]) ? 'visible' : 'none');
 }
@@ -629,11 +649,15 @@ const tapRoute = p => {
   });
   const near = Math.min(...reach);
   if (!(near <= ROUTE_TOUCH)) return false;
-  if (reach[routeIndex] <= near + 3) return true; // 選んでいる経路の上（重なっている区間を含む）では何も変えない
-  routeIndex = reach.indexOf(near); showRoutes();
+  const same = reach[routeIndex] <= near + 3; // 選んでいる経路の上（重なっている区間を含む）では、選択を変えない
+  if (!same) routeIndex = reach.indexOf(near);
+  // 別の場所のカードや一覧を見ていても、時間と料金の画面に戻す
+  if (dest && !onDest()) dest.open();
+  if (stop !== 'mid') setStop('mid');
+  showRoutes();
   const r = routes[routeIndex];
   if (onDest()) $('routes')?.querySelector(`[data-route="${routeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
-  toast(`${r.name}（${minutes(r.time + staying())}）に切り替えました。`);
+  if (!same) toast(`${r.name}（${minutes(r.time + staying())}）に切り替えました。`);
   return true;
 };
 map.on('click', async e => {
@@ -736,7 +760,8 @@ dark.addEventListener('change', () => loadStyle().catch(() => {}));
     const r = await fetch('stations.json'); if (!r.ok) throw new Error(r.status);
     stations = await r.json(); renderChips(); renderList();
   } catch { $('list').innerHTML = '<p class="none">充電スポットを読み込めませんでした。再読み込みしてください。</p>'; }
-  const extra = [fetch('highway.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readRoads(d)); for (const n of ['sapa', 'entrances']) map.getSource(n)?.setData(roadData(n)); map.getSource('names')?.setData(nameData()); }).catch(() => toast('SA・PAと高速入口を読み込めませんでした。')),
+  const extra = [fetch('highway.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readRoads(d)); for (const n of ['sapa', 'entrances']) map.getSource(n)?.setData(roadData(n)); map.getSource('names')?.setData(nameData()); map.getSource('tolls')?.setData(tollData()); hideTollLabels(); }).catch(() => toast('SA・PAと高速入口を読み込めませんでした。')),
+  fetch('toll_names.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { roads.tolls = d; map.getSource('tolls')?.setData(tollData()); hideTollLabels(); }).catch(() => toast('有料道路の名前を読み込めませんでした。')),
   fetch('spots.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readSpots(d)); for (const n of ['best', 'sights']) map.getSource(n)?.setData(roadData(n)); }).catch(() => toast('観光名所を読み込めませんでした。'))];
   showJapan({ duration: 0 });
   await loadStyle().catch(() => { toast('地図を読み込めませんでした。通信状態を確認して、再読み込みしてください。'); });

@@ -25,7 +25,8 @@ const greenBy = pick => ['case', ...HIGHWAYS.flatMap(([n, c]) => [['in', n, road
 const HIGHWAY_FILTER = ['all', ['==', ['get', 'class'], 'motorway'], ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false],
   ['any', ...['高速', '自動車道', '道路', 'バイパス', '国道', '線', 'ライン'].map(w => ['in', w, roadName])], ['!', ['in', '出口', roadName]], ['!', ['in', '入口', roadName]]];
 // 高速以外の有料道路（ドライブウェイなど）は青
-const TOLL_BLUE = ['#1769e0', '#5ea2ff'], TOLL_NAME = ['ドライブウェイ', 'スカイライン', '有料道路'];
+const TOLL_BLUE = ['#1769e0', '#5ea2ff'], TOLL_NAME = ['ドライブウェイ', 'スカイライン', '有料道路', 'パークウェイ', 'ターンパイク', 'ビーチライン'];
+const TOLL_MORE = ['六甲有料道路']; // 地図データに有料の印がないもの
 async function mapStyle(dark) {
   const response = await fetch('https://tiles.openfreemap.org/styles/liberty');
   if (!response.ok) throw new Error('style ' + response.status);
@@ -59,6 +60,8 @@ async function mapStyle(dark) {
   if (last >= 0) style.layers.splice(last + 1, 0, { id: 'highway-color', type: 'line', source: style.layers[last].source, 'source-layer': 'transportation_name', minzoom: 5, filter: HIGHWAY_FILTER,
     layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': ['case', ['any', ...TOLL_NAME.map(w => ['in', w, roadName])], TOLL_BLUE[dark ? 1 : 0], greenBy(c => GREENS[c][dark ? 1 : 0])], 'line-width': WIDTH } },
     { id: 'toll-color', type: 'line', source: style.layers[last].source, 'source-layer': 'transportation', minzoom: 8, filter: ['all', ['==', ['get', 'toll'], 1], ['!=', ['get', 'class'], 'motorway']],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': TOLL_BLUE[dark ? 1 : 0], 'line-width': WIDTH } },
+    { id: 'toll-more', type: 'line', source: style.layers[last].source, 'source-layer': 'transportation_name', minzoom: 8, filter: ['all', ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false], ['any', ['in', roadName, ['literal', TOLL_MORE]], ['all', ['==', ['get', 'class'], 'motorway'], ['any', ...TOLL_NAME.map(w => ['in', w, roadName])]]]],
       layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': TOLL_BLUE[dark ? 1 : 0], 'line-width': WIDTH } });
   return style;
 }

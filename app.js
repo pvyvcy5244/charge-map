@@ -6,10 +6,10 @@ const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a5 5 0 0 0
 const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
-const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所' };
-const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => n !== 'chademo' && n !== 'entrances')); // チャデモ、高速入口、高速の名前（names）は最初は出さない
+const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', rail: '電車' };
+const on = new Set([...Object.keys(NET), ...Object.keys(ROAD)].filter(n => !['chademo', 'entrances', 'rail'].includes(n))); // チャデモ、高速入口、電車、高速の名前（names）は最初は出さない
 let vias = [], dest = null, reopen = null; // 経由地、目的地 { name, target, open, busy, run }、いまのカードを開き直す関数
-let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [] };
+let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], rail: [] };
 
 const toast = text => {
   $('toast').textContent = text; $('toast').hidden = false;
@@ -168,7 +168,7 @@ const padding = () => wide.matches ? { left: 380, top: 0, right: 0, bottom: 0 } 
 let cardRef = null; // いまのカードの場所（保存して、あとで開き直すための情報）
 const openRef = ref => {
   if (ref?.type === 'station') { const s = stations.find(s => s.id === ref.id); if (s) select(s); return !!s; }
-  if (ref?.type === 'road') { const r = roads[ref.source].find(r => r.name === ref.name && sameAt(r.coordinate, ref.coordinate)); if (r) selectRoad(r); return !!r; }
+  if (ref?.type === 'road') { const r = roads[ref.source].find(r => r.name === ref.name && sameAt(r.coordinate, ref.coordinate)); r ? selectRoad(r) : selectPlace(ref); return true; }
   if (ref?.type === 'place') { selectPlace(ref); return true; }
   return false;
 };
@@ -284,7 +284,7 @@ function selectRoad(r) {
     box.innerHTML += near.length ? '<h3>ここの急速充電</h3>' + near.map(([s]) => spotButton(s)).join('')
       : '<small>このアプリのデータでは、ここに急速充電は見つかりません。</small>';
     box.onclick = openSpot;
-  } else if (r.kind === 'spot') {
+  } else if (r.kind === 'spot' || r.kind === 'rail') {
     const near = stations.filter(s => on.has(s.network) && usable(s) && !s.isSuspended).map(s => [s, meters(r.coordinate, s.coordinate)]).filter(([, d]) => d < 5000).sort((a, b) => a[1] - b[1]).slice(0, 4);
     box.innerHTML += near.length ? '<h3>近くの急速充電（直線距離）</h3>' + near.map(([s, d]) => spotButton(s, km(d))).join('') : '<small>5km以内に急速充電は見つかりません（絞り込み中の条件で）。</small>';
     box.onclick = openSpot;
@@ -295,6 +295,20 @@ const readSpots = data => {
   const all = data.map(([name, kind, lat, lng, level, heritage]) => ({ kind: 'spot', level, name, label: name, coordinate: { latitude: lat, longitude: lng }, type: kind, rows: heritage ? [['登録', '世界遺産に含まれる']] : [] }));
   return { best: all.filter(s => s.level === 2), sights: all.filter(s => s.level === 1) };
 };
+// ── 電車（路線と駅）。データが大きいので、初めて表示するときに読み込む ──
+const RAIL = [['新幹線', '#2b50b8', '#8fb0ff'], ['JR', '#4a5261', '#c3cad6'], ['地下鉄', '#8a3ab9', '#d3a0f2'], ['私鉄など', '#c2305f', '#ff9dbb']];
+let railLines = [], railLoad;
+const railData = () => ({ type: 'FeatureCollection', features: railLines.map(([k, name, parts]) => ({ type: 'Feature', properties: { k, name }, geometry: { type: 'MultiLineString', coordinates: parts } })) });
+const showRail = () => {
+  $('rail-key').hidden = !on.has('rail');
+  if (!on.has('rail')) return null;
+  return railLoad ||= fetch('rail.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
+    railLines = d.lines.map(([k, name, parts]) => [k, name, parts.map(p => decode(p, 1e5))]);
+    roads.rail = d.stations.map(([name, lat, lng, lines]) => ({ kind: 'rail', name: name + '駅', label: name, big: lines.length, coordinate: { latitude: lat, longitude: lng }, type: '駅', rows: lines.length ? [['近くを通る路線', lines.join('、')]] : [] }));
+    map.getSource('rail-line')?.setData(railData()); map.getSource('rail')?.setData(roadData('rail'));
+  }).catch(() => { railLoad = null; toast('電車のデータを読み込めませんでした。「電車」をもう一度押してください。'); });
+};
+$('rail-key').innerHTML = RAIL.map(([name, , ], i) => `<span class="rail${i}">${name}</span>`).join('');
 const readRoads = data => {
   const at = (lat, lng) => ({ latitude: lat, longitude: lng });
   return {
@@ -316,10 +330,10 @@ const routeBox = () => `<div id="route"><div id="vias">${stops().map((v, i) =>
   <button id="calc" class="${dest && !onDest() ? 'sub' : 'main'}"${onDest() && dest.busy ? ' disabled' : ''}>${calcText()}</button><div id="routes"></div></div>`;
 const showCalc = () => { if (onDest() && $('calc')) { $('calc').disabled = dest.busy; $('calc').textContent = calcText(); } };
 const clearRoutes = () => { routes = []; routeIndex = 0; drawRoutes(); };
-const decode = text => { // Valhalla は小数6桁の polyline
+const decode = (text, unit = 1e6) => { // Valhalla は小数6桁の polyline
   const out = []; let i = 0, lat = 0, lng = 0;
   const next = () => { let b, shift = 0, v = 0; do { b = text.charCodeAt(i++) - 63; v |= (b & 31) << shift; shift += 5; } while (b >= 32); return v & 1 ? ~(v >> 1) : v >> 1; };
-  while (i < text.length) { lat += next(); lng += next(); out.push([lng / 1e6, lat / 1e6]); }
+  while (i < text.length) { lat += next(); lng += next(); out.push([lng / unit, lat / unit]); }
   return out;
 };
 async function ask(from, to, options, { alternates, avoid } = {}) {
@@ -530,15 +544,23 @@ const SIGNS = {
   sapa: () => letter('P'), sa: () => letter('S'),
   best: () => sign('#d9480f', g => g.fill(new Path2D(STAR))),
   sights: () => sign('#a8620a', g => { g.fill(new Path2D('M14 23h6l3-4h10l3 4h6v18H14z')); g.fillStyle = '#a8620a'; g.beginPath(); g.arc(28, 31, 6, 0, 7); g.fill(); }),
+  rail: () => sign('#4a5261', g => { g.beginPath(); g.roundRect(18, 13, 20, 24, 6); g.fill(); g.fill(new Path2D('M20 38h4l-3 5h-4zM36 38h-4l3 5h4z')); g.fillStyle = '#4a5261'; g.fillRect(21, 18, 14, 8); g.beginPath(); g.arc(23.5, 32, 2, 0, 7); g.arc(32.500, 32, 2, 0, 7); g.fill(); }),
   entrances: () => sign('#0b7a4b', g => g.fill(new Path2D('M28 14 41 28H33V42H23V28H15z'))),
 };
-const roadData = n => ({ type: 'FeatureCollection', features: roads[n].map((r, i) => ({ type: 'Feature', properties: { i, label: r.label, sa: r.sa }, geometry: { type: 'Point', coordinates: [r.coordinate.longitude, r.coordinate.latitude] } })) });
+const roadData = n => ({ type: 'FeatureCollection', features: roads[n].map((r, i) => ({ type: 'Feature', properties: { i, label: r.label, sa: r.sa, big: r.big || 0 }, geometry: { type: 'Point', coordinates: [r.coordinate.longitude, r.coordinate.latitude] } })) });
 const nameData = () => ({ type: 'FeatureCollection', features: roads.names.map(([name, ref, lat, lng, rank]) => ({ type: 'Feature',
   properties: { text: (/^[EC]\d/.test(ref) ? ref + ' ' : '') + name, green: greenOf(name, ref), rank }, geometry: { type: 'Point', coordinates: [lng, lat] } })) });
 const inTurn = (zoom, size) => ['step', ['zoom'], '', zoom, size];
 // 広域では充電スポットの印を小さくする
 const byZoom = (...sizes) => ['interpolate', ['linear'], ['zoom'], ...[5, 8, 11, 13].flatMap((z, i) => [z, sizes[i]])];
 function addStations() {
+  const under = map.getStyle().layers.find(l => l.type === 'symbol')?.id, tint = RAIL.flatMap((r, i) => i < 3 ? [i, r[dark.matches ? 2 : 1]] : r[dark.matches ? 2 : 1]);
+  map.addSource('rail-line', { type: 'geojson', data: railData() });
+  const railWidth = k => ['interpolate', ['linear'], ['zoom'], 5, k ? .5 : 1.4, 9, k ? 1.3 : 2.4, 13, k ? 2.6 : 3.6, 16, 5];
+  for (const [id, filter, width, minzoom] of [['rail-local', ['>', ['get', 'k'], 0], railWidth(1), 7], ['rail-fast', ['==', ['get', 'k'], 0], railWidth(0), 4]])
+    map.addLayer({ id, type: 'line', source: 'rail-line', minzoom, filter, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'k'], ...tint], 'line-width': width } }, under);
+  map.addLayer({ id: 'rail-name', type: 'symbol', source: 'rail-line', minzoom: 11, layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 11.5 },
+    paint: { 'text-color': ['match', ['get', 'k'], ...tint], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.8 } });
   map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   const round = { 'line-cap': 'round', 'line-join': 'round' }, main = ['==', ['get', 'on'], true];
   map.addLayer({ id: 'route-other', type: 'line', source: 'routes', filter: ['!', main], layout: round, paint: { 'line-color': '#7d95b5', 'line-width': 5, 'line-opacity': .8 } });
@@ -554,15 +576,17 @@ function addStations() {
   }
   const roadLayer = (id, source, minzoom, named, filter) => map.addLayer({ id, type: 'symbol', source, minzoom, ...(filter && { filter }),
     layout: { 'icon-image': 'sign-' + (id === 'sa-pin' ? 'sa' : source), 'icon-size': source === 'entrances' ? ['interpolate', ['linear'], ['zoom'], 10.5, .55, 12, .7, 14, 1] : ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-padding': 0, 'icon-allow-overlap': source === 'sapa' ? ['step', ['zoom'], false, 11, true] : false, 'text-field': inTurn(named, ['get', 'label']), 'text-font': font, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true, 'text-max-width': 9 },
-    paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
+    paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'], rail: ['#333a47', '#d5dae3'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
   GREENS.forEach((c, i) => { if (!map.hasImage('way-' + i)) map.addImage('way-' + i, plate(c[2]), { pixelRatio: 2, stretchX: [[14, 18]], stretchY: [[14, 18]], content: [8, 6, 24, 26] }); });
   map.addSource('names', { type: 'geojson', data: nameData() });
   // 札は広域ではまばらに、拡大するほど多く出す
   for (const [rank, minzoom] of [[4, 12], [3, 10.7], [2, 9.5], [1, 8.2], [0, 6.8]]) map.addLayer({ id: 'way-name-' + rank, type: 'symbol', source: 'names', minzoom, filter: ['==', ['get', 'rank'], rank],
     layout: { 'icon-image': ['concat', 'way-', ['get', 'green']], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 2, 1, 2], 'icon-padding': 5, 'text-padding': 5, 'text-field': ['get', 'text'], 'text-font': font,
       'text-size': ['interpolate', ['linear'], ['zoom'], 7, 10, 13, 12.5], 'text-max-width': 30, 'text-variable-anchor': ['center', 'left', 'right', 'top', 'bottom'], 'text-radial-offset': .9 }, paint: { 'text-color': '#fff' } });
+  roadLayer('rail-pin', 'rail', 12.3, 13, ['<', ['get', 'big'], 3]);
   roadLayer('sights-pin', 'sights', 9.5, 11);
   roadLayer('best-pin', 'best', 7, 9);
+  roadLayer('rail-big', 'rail', 10.3, 11, ['>=', ['get', 'big'], 3]);
   roadLayer('entrances-pin', 'entrances', 10.5, 12);
   roadLayer('pa-pin', 'sapa', 9.5, 10.5, ['!', ['get', 'sa']]);
   roadLayer('sa-pin', 'sapa', 7.5, 9.5, ['get', 'sa']);
@@ -578,8 +602,10 @@ function addStations() {
     layout: { 'icon-image': ['concat', 'big-', ['get', 'n']], 'icon-allow-overlap': true } });
   applyFilter();
 }
-const ROAD_PIN = { 'sights-pin': 'sights', 'best-pin': 'best', 'entrances-pin': 'entrances', 'pa-pin': 'sapa', 'sa-pin': 'sapa' };
+const ROAD_PIN = { 'rail-pin': 'rail', 'rail-big': 'rail', 'sights-pin': 'sights', 'best-pin': 'best', 'entrances-pin': 'entrances', 'pa-pin': 'sapa', 'sa-pin': 'sapa' };
 function applyFilter() {
+  showRail();
+  for (const l of ['rail-local', 'rail-fast', 'rail-name']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on.has('rail') ? 'visible' : 'none');
   for (const n in NET) for (const l of ['-cluster', '-pin'])
     if (map.getLayer(n + l)) map.setLayoutProperty(n + l, 'visibility', on.has(n) ? 'visible' : 'none');
   for (let i = 0; i < 5; i++) if (map.getLayer('way-name-' + i)) map.setLayoutProperty('way-name-' + i, 'visibility', on.has('names') ? 'visible' : 'none');
@@ -664,7 +690,7 @@ const restore = () => {
   vias = s.vias.map(reopenable);
   if (s.dest) dest = { ...reopenable(s.dest), target: s.dest.coordinate };
   if (dest && s.done) {
-    routes = s.done.routes.map(r => ({ ...r, line: r.shapes.flatMap(decode) })); routeIndex = s.routeIndex;
+    routes = s.done.routes.map(r => ({ ...r, line: r.shapes.flatMap(p => decode(p)) })); routeIndex = s.routeIndex;
     if (s.done.more) routes.more = { ...s.done.more, best: routes[s.done.more.best] };
   }
   showTrip(); drawRoutes();
@@ -690,7 +716,7 @@ dark.addEventListener('change', () => loadStyle().catch(() => {}));
   showJapan({ duration: 0 });
   await loadStyle().catch(() => { toast('地図を読み込めませんでした。通信状態を確認して、再読み込みしてください。'); });
   // 位置情報コントロールの準備完了後に、起動時の現在地表示を試みる
-  await Promise.all(extra); restore();
+  await Promise.all([...extra, showRail()]); restore();
   if (saved) { // 現在地の点は出すが、前に見ていた場所から地図を動かさない
     const move = geo._updateCamera;
     geo._updateCamera = () => { geo._updateCamera = move; map.fire('movestart'); };

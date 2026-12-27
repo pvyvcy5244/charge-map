@@ -20,7 +20,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:p
 #q{flex:none;height:44px;border:0;border-radius:11px;background:var(--fill);padding:0 14px;width:100%}
 #chips{flex:none;display:flex;flex-wrap:wrap;gap:6px 5px;margin:10px 0 0}
 #chips button{border-radius:22px;padding:0 9px;font-size:13px;font-weight:700;background:var(--fill)}#chips [aria-pressed=true]{background:var(--c);color:#fff}
-.supercharger{--c:var(--red)}.flash{--c:var(--blue)}.chademo{--c:#17804a}.place{--c:#8a3ab9}.sapa{--c:#1f5fbf}.entrances{--c:#0b7a4b}.names{--c:#146237}.best{--c:#d9480f}.sights{--c:#a8620a}.off{--c:#74747a}
+.supercharger{--c:var(--red)}.flash{--c:var(--blue)}.chademo{--c:#17804a}.place{--c:#8a3ab9}.sapa{--c:#1f5fbf}.entrances{--c:#0b7a4b}.names{--c:#146237}.best{--c:#d9480f}.sights{--c:#a8620a}.rail{--c:#4a5261}.off{--c:#74747a}
 h2{font-size:18px;margin:14px 0 6px}
 #scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #list button{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -54,3 +54,5 @@ h3{font-size:14px;color:var(--sub);margin:14px 0 2px}
 #stay{display:grid;grid-template-columns:auto repeat(4,1fr);gap:6px;align-items:center;margin-top:12px;font-size:14px}#stay span{color:var(--sub);padding-right:4px}#stay button{-webkit-tap-highlight-color:transparent;border-radius:12px;background:var(--fill);font-weight:700;padding:0}#stay [aria-pressed=true]{background:#b35c00;color:#fff}#stay+#addvia{margin-top:8px}
 #vias label{display:block;font-size:14px;color:var(--sub)}#vias select{height:44px;border:0;border-radius:10px;padding:0 8px;background:var(--fill);color:var(--ink);font-size:16px}
 #routes button .charge{grid-column:1/-1;text-align:start}
+#rail-key{flex:none;display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:13px;color:var(--sub)}#rail-key[hidden]{display:none}#rail-key span::before{content:"";display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle;background:var(--l)}
+.rail0{--l:#2b50b8}.rail1{--l:#4a5261}.rail2{--l:#8a3ab9}.rail3{--l:#c2305f}@media(prefers-color-scheme:dark){.rail0{--l:#8fb0ff}.rail1{--l:#c3cad6}.rail2{--l:#d3a0f2}.rail3{--l:#ff9dbb}}

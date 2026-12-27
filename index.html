@@ -12,7 +12,7 @@
 <div id="toast" role="status" hidden></div>
 <section id="sheet" aria-label="充電スポット">
 <button id="grab" aria-label="パネルを広げる・縮める"><i></i></button>
-<div id="finder"><input id="q" type="search" placeholder="充電スポット・目的地を検索" aria-label="施設名・住所で検索" autocomplete="off" enterkeyhint="search">
+<div id="finder"><div id="picking" hidden><span>経由地を検索か地図から選ぶ</span><button id="stop-pick">やめる</button></div><input id="q" type="search" placeholder="充電スポット・目的地を検索" aria-label="施設名・住所で検索" autocomplete="off" enterkeyhint="search">
 <div id="chips"></div><div id="filters"><select id="when" aria-label="使える時間で絞り込む"></select><select id="until" aria-label="何時まで使えるかで絞り込む" hidden></select><select id="park" aria-label="駐車料金で絞り込む"></select><select id="count" aria-label="充電できる台数で絞り込む"></select></div><h2 id="head">近くの充電スポット</h2><div id="scroll"><div id="list"></div>
 <footer>「チャデモ」はFLASH以外の50kW以上で、最初は非表示です（ボタンで表示）。関西2府4県はe-Mobility Powerの一覧に基づき、ほかの地域は一部だけです。台数は設置数で、いまの空き状況ではありません。駐車料金がわかるのは一部だけです。地図の長押しでも目的地を選べます。SA（青いS）・PA（青いP）と高速入口（緑の矢印）は、地図を拡大すると出ます。高速入口と高速の名前は最初は非表示です（ボタンで表示）。「おすすめ」は世界遺産や多くの言語で紹介されている名所などです。<br>スポット情報: <a href="https://supercharge.info">supercharge.info</a>、<a href="https://ev-charger.jp/area/">FLASH公式サイト</a>、株式会社e-Mobility Power ウェブサイト（<a href="https://www.evcharger.e-mobipower.co.jp/ia-eweb/em/charger_spot_list/">充電スポット一覧・利用規約</a>を加工。利用時は同規約に従ってください）、<a href="https://openchargemap.org">Open Charge Map</a>（CC BY 4.0）（2026年12月27日時点）。SA・PA、高速入口、観光名所、駐車場の一部: <a href="https://overturemaps.org">Overture Maps</a> / © OpenStreetMap contributors（ODbL）を加工。目的地検索: 国土地理院。経路: <a href="https://valhalla.openstreetmap.de">Valhalla / FOSSGIS</a>（検索時に現在地と目的地を送信します）。非公式アプリです。営業状況は各社の公式情報で確認してください。</footer></div></div>
 <div id="card" hidden></div></section>

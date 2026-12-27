@@ -47,10 +47,11 @@ const inCity = p => flat(p, [139.767, 35.681]) < 48 || flat(p, [135.5, 34.7]) < 
 
 // edges: Valhalla trace_attributes の edges、line: [経度, 緯度] の列
 function tollOf(edges, line) {
-  const trips = [], other = new Map(); let trip = null, gap = 0, unknown = 0;
+  const trips = [], other = new Map(); let trip = null, gap = 0, unknown = 0, rest = false, left = false;
   for (const e of edges) {
-    if (!e.toll) { gap += e.length; if (gap > .5) trip = null; continue; }
-    gap = 0;
+    if (!e.toll) { gap += e.length; if (e.road_class === 'service_other') rest = true; else if (e.road_class !== 'motorway') left = true; continue; }
+    if (gap > .5 && !(rest && !left)) trip = null; // SA・PAの中を通っただけなら、高速を降りていないので続きとして数える
+    gap = 0; rest = left = false;
     const names = e.names || [], text = names.join('|'), a = line[e.begin_shape_index], b = line[e.end_shape_index];
     let op = operator(text, a);
     if (!op) { // 出入口などの名前のない区間は、直前の道路に含める

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>充電マップ</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="テスラ スーパーチャージャーとFLASHの充電スポットを地図で探す">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="充電マップ">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="app.css">
+</head><body>
+<div id="map"></div>
+<div id="tools"><button id="locate" aria-label="現在地を表示" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.600l7.600 2.800L13.400 21z"/></svg></button><button id="japan" aria-label="全国を表示">全国</button></div>
+<div id="toast" role="status" hidden></div>
+<section id="sheet" aria-label="充電スポット">
+<button id="grab" aria-label="パネルを広げる・縮める"><i></i></button>
+<div id="finder"><input id="q" type="search" placeholder="充電スポットを検索" aria-label="施設名・住所で検索" autocomplete="off" enterkeyhint="search">
+<div id="chips"></div><h2 id="head">近くの充電スポット</h2><div id="list"></div>
+<footer>スポット情報: <a href="https://supercharge.info">supercharge.info</a>、<a href="https://ev-charger.jp/area/">FLASH公式サイト</a>（2026年12月27日時点）。非公式アプリです。営業状況は各社の公式情報で確認してください。</footer></div>
+<div id="card" hidden></div></section>
+<script src="vendor/maplibre-gl.js"></script><script src="style.js"></script><script src="app.js"></script>
+</body></html>

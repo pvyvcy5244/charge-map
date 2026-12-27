@@ -159,7 +159,7 @@ async function showPhoto(charger) {
   img.onerror = () => box.replaceChildren();
   img.src = small ? base + dir + file : `${base}thumb/${dir}${file}/960px-${file}`;
   const note = document.createElement('small');
-  note.innerHTML = `${charger ? '施設の写真（充電器の写真ではありません）。' : ''}<a href="https://commons.wikimedia.org/wiki/File:${file}" target="_blank" rel="noopener">撮影: ${esc(author || '不明')} / ${esc(license)}</a>`;
+  note.innerHTML = `${charger ? '施設の写真（充電器の写真ではありません）。' : ''}<a href="https://commons.wikimedia.org/wiki/File:${file}" target="_blank" rel="noopener">撮影: ${esc(author || '撮影者はこちら')} / ${esc(license)}</a>`;
   box.replaceChildren(img, note);
 }
 

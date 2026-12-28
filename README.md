@@ -13,8 +13,8 @@
 - 観光名所: `spots.json`（約600か所）。Overture Maps / © OpenStreetMap contributors（ODbL 1.0。`spots.json` も同じ）から `tools/build_spots.py` で作る
   - 地図データで名前が多くの言語で登録されている施設を「知られている名所」とみなし、とくに多いものと世界遺産を「おすすめ」にした。抜けていた関西の名所45か所は `tools/spots_extra.json` で補った（位置は国土地理院の地名検索と地図データで確認）
   - 元データは、Overture の base（infrastructure, land, land_use, water）の `wikidata` がある地物と、buildings の名前が4言語以上ある建物
-- 飲食店: 近くの店は Google マップと食べログ（Google 検索経由）へのリンク。「食べログ3.7以上」は `shops.json`（関西100軒、手作業の一覧で自動更新なし）
-  - 点数・営業時間・定休日は2026年12月に Web 検索の結果から書き写したもの。店や食べログのページでは確かめていない。3.7以上の全店ではない
+- 飲食店: 近くの店は Google マップと食べログ（Google 検索経由）へのリンク。「食べログ3.7以上」は `shops.json`（関西99軒、手作業の一覧で自動更新なし）
+  - 点数・営業時間・定休日・駐車場は2026年12月に Web 検索の結果から書き写したもの。店や食べログのページでは確かめていない。3.7以上の全店ではない
   - 位置は Overture Maps の places と国土地理院の住所検索から。「喜一」（芦屋）は同名の店が2つあり特定できないので除いた
 - 駐車料金: `tools/build_parking.py`。充電会社の記載、supercharge.info の駐車区分、SA・PA・道の駅（無料）、充電器が敷地内にある駐車場の料金の有無（Overture Maps / © OpenStreetMap contributors, ODbL 1.0）の順に採用。わからないスポットは「情報なし」と表示する
 - 台数は設置数。いまの空き状況を配信している公開データはないため表示していない

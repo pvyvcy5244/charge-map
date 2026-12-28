@@ -285,15 +285,15 @@ function selectRoad(r) {
       : '<small>このアプリのデータでは、ここに急速充電は見つかりません。</small>';
     box.onclick = openSpot;
   } else if (r.kind === 'spot' || r.kind === 'food' || r.kind === 'rail') {
-    if (r.kind === 'food') box.innerHTML += (r.url ? `<div class="go food"><a href="${esc(r.url)}" target="_blank" rel="noopener">${r.url.includes('//tabelog.com') ? '食べログで見る' : 'お店の情報を見る'}</a></div>` : '') + '<small>点数・営業時間・定休日は、2026年12月にネット検索で調べたものです。変わっていることがあり、年末年始は特に違うことがあります。行く前にお店に確認してください。</small>';
+    if (r.kind === 'food') box.innerHTML += (r.url ? `<div class="go food"><a href="${esc(r.url)}" target="_blank" rel="noopener">${r.url.includes('//tabelog.com') ? '食べログで見る' : 'お店の情報を見る'}</a></div>` : '') + '<small>点数・営業時間・定休日・駐車場は、2026年12月にネット検索で調べたものです。変わっていることがあり、年末年始は特に違うことがあります。行く前にお店に確認してください。</small>';
     const near = stations.filter(s => on.has(s.network) && usable(s) && !s.isSuspended).map(s => [s, meters(r.coordinate, s.coordinate)]).filter(([, d]) => d < 5000).sort((a, b) => a[1] - b[1]).slice(0, 4);
     box.innerHTML += near.length ? '<h3>近くの急速充電（直線距離）</h3>' + near.map(([s, d]) => spotButton(s, km(d))).join('') : '<small>5km以内に急速充電は見つかりません（絞り込み中の条件で）。</small>';
     box.onclick = openSpot;
   } else box.innerHTML += '<small>地図データから求めた、一般道側の入口の位置です。工事や通行止めは反映されません。現地の標識に従ってください。</small>';
   $('route').before(box);
 }
-const readShops = data => data.map(([name, type, lat, lng, score, hours, closed, note, url]) => ({ kind: 'food', name, label: `${name} ${score.toFixed(2)}`, coordinate: { latitude: lat, longitude: lng }, type: type || '飲食店', url,
-  rows: [['点数', `${score.toFixed(2)}（${/食べログ以外/.test(note) ? '参考' : '食べログ'}）`], ['営業時間', hours || '不明'], ['定休日', closed || '不明'], ...(note ? [['注意', note]] : [])] }));
+const readShops = data => data.map(([name, type, lat, lng, score, hours, closed, note, url, parking]) => ({ kind: 'food', name, label: `${name} ${score.toFixed(2)}`, coordinate: { latitude: lat, longitude: lng }, type: type || '飲食店', url,
+  rows: [['点数', `${score.toFixed(2)}（${/食べログ以外/.test(note) ? '参考' : '食べログ'}）`], ['営業時間', hours || '不明'], ['定休日', closed || '不明'], ['駐車場', parking || '不明'], ...(note ? [['注意', note]] : [])] }));
 const readSpots = data => {
   const all = data.map(([name, kind, lat, lng, level, heritage]) => ({ kind: 'spot', level, name, label: name, coordinate: { latitude: lat, longitude: lng }, type: kind, rows: heritage ? [['登録', '世界遺産に含まれる']] : [] }));
   return { best: all.filter(s => s.level === 2), sights: all.filter(s => s.level === 1) };

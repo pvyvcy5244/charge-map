@@ -43,6 +43,24 @@ grab.addEventListener('click', e => { if (e.detail === 0) setStop(stop === 'full
 addEventListener('resize', () => setStop(stop));
 setStop('mid');
 
+// ── 横に広い画面では、左のパネルを左端にしまえる ──
+let folded = false, peek = false; // peek=場所をタッチしたので、しまってあったパネルを一時的に出している
+const setFold = (on, auto = false) => {
+  folded = on; peek = auto; document.body.classList.toggle('folded', on);
+  $('fold').setAttribute('aria-expanded', !on); $('fold').setAttribute('aria-label', on ? 'パネルを出す' : 'パネルを左にしまう'); keep();
+};
+$('fold').onclick = () => setFold(!folded);
+const reveal = () => { if (folded) setFold(false, true); };
+
+// ── 表示・絞り込みのメニュー ──
+const setMenu = open => { $('options').hidden = !open; $('menu').setAttribute('aria-expanded', open); setStop(open ? 'full' : 'mid'); };
+$('menu').onclick = () => setMenu($('options').hidden);
+const showMenuState = () => {
+  const n = [when, park, count].filter(Boolean).length;
+  $('menu').classList.toggle('on', n > 0);
+  $('menu-now').textContent = (n ? `絞り込み${n}件 ・ ` : '') + `${on.size}種類を表示中`;
+};
+
 // ── 距離 ──
 const meters = (p, q) => {
   const r = Math.PI / 180, a = p.latitude * r, b = q.latitude * r;
@@ -54,13 +72,12 @@ const km = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ?
 
 // ── 一覧と検索 ──
 const fold = t => t.normalize('NFKC').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-// 営業時間の絞り込み。''=指定なし、'now'=いま、'all'=24時間、'0'〜'23'=その時刻（今日）
+// 営業時間の絞り込み。''=指定なし、'now'=いま、'0'〜'23'=その時刻（今日）から until まで
 const whenDate = () => { const d = new Date(); if (when !== 'now') d.setHours(+when, 0, 0, 0); return d; };
 const openEnough = s => {
   if (!when) return true;
-  if (when === 'all') return isAllDay(s) || !openRanges(s.hours, new Date());
-  if (when === 'now' || !until) return openAt(s, whenDate()) !== false;
-  const from = whenDate(), to = new Date(from); to.setHours(+until, 0, 0, 0); if (to <= from) to.setDate(to.getDate() + 1); // 日をまたぐ
+  if (when === 'now') return openAt(s, whenDate()) !== false;
+  const from = whenDate(), to = new Date(from); to.setHours(+until, 0, 0, 0); if (to <= from) to.setDate(to.getDate() + 1); // 日をまたぐ。同じ時刻なら24時間
   return openThrough(s, from, to) !== false;
 };
 // 同時に充電できる台数。「3台のうち1台は利用不可」のような記載があれば差し引く。わからなければ undefined
@@ -89,25 +106,34 @@ const renderList = () => {
     || '<p class="none">該当するスポットがありません。時間・駐車料金・台数・ネットワークの絞り込みも確認してください。スーパーチャージャーの市区町村は英語表記です。</p>');
 };
 const renderChips = () => {
+  showMenuState();
   $('chips').innerHTML = Object.keys(NET).map(n => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${NET[n][0]} ${stations.filter(s => s.network === n && usable(s)).length}</button>`).join('')
     + Object.entries({ ...ROAD, names: '高速の名前', tolls: '有料道路の名前' }).map(([n, label]) => `<button id="chip-${n}" class="${n}" aria-pressed="${on.has(n)}">${label}</button>`).join('');
 };
-$('when').innerHTML = '<option value="">時間: 指定なし</option><option value="now">いま使える</option><option value="all">24時間</option>'
-  + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h}:00に使える</option>`).join('');
+$('when').innerHTML = '<option value="">時間: 指定なし</option><option value="now">いま使える</option><option value="range">時間を選ぶ</option>';
+$('from').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h}:00から</option>`).join('');
+// 「何時まで」の選択肢を、始まりの時刻に合わせて作り直す
+const setUntil = value => {
+  $('until').innerHTML = Array.from({ length: 24 }, (_, i) => (+when + i + 1) % 24).map((h, i) => `<option value="${h}">${i === 23 ? '24時間ずっと' : `${h <= +when && h ? '翌' : ''}${h || 24}:00まで`}</option>`).join('');
+  $('until').value = String(value);
+};
 const applyWhen = () => {
   renderChips(); renderList();
   for (const n in NET) map.getSource(n)?.setData(geojson(n));
 };
 $('park').innerHTML = '<option value="">駐車料金: 指定なし</option><option value="free">駐車無料（条件つきも含む）</option><option value="nopaid">駐車有料を除く</option><option value="paid">駐車有料だけ</option>';
 $('count').innerHTML = '<option value="0">台数: 指定なし</option>' + [2, 3, 4, 6, 8].map(n => `<option value="${n}">${n}台以上</option>`).join('');
-$('filters').onchange = () => {
-  const hour = /^\d+$/.test($('when').value);
-  if ($('when').value !== when) { // 開始時刻を変えたら、終わりの選択肢を作り直す
-    when = $('when').value;
-    $('until').innerHTML = '<option value="">〜 終わりは指定なし</option>' + (hour ? Array.from({ length: 23 }, (_, i) => (+when + i + 1) % 24).map(h => `<option value="${h}">〜 ${h <= +when ? '翌' : ''}${h}:00まで</option>`).join('') : '');
+$('filters').onchange = $('times').onchange = () => {
+  const range = $('when').value === 'range', chosen = /^\d/.test(when);
+  if (!range) { when = $('when').value; until = ''; }
+  else if (!chosen) { // 選び始めは、いまの時刻から1時間
+    when = String(new Date().getHours()); $('from').value = when; setUntil((+when + 1) % 24);
+  } else if ($('from').value !== when) {
+    const all = until === when; when = $('from').value; setUntil(all ? when : until === when ? (+when + 1) % 24 : until);
   }
-  $('until').hidden = !hour; until = hour ? $('until').value : ''; park = $('park').value; count = +$('count').value;
-  for (const [id, on] of [['when', when], ['until', until], ['park', park], ['count', count]]) $(id).classList.toggle('on', !!on);
+  if (range) until = $('until').value;
+  $('times').hidden = !range; park = $('park').value; count = +$('count').value;
+  for (const [id, on] of [['when', when], ['from', when], ['until', until], ['park', park], ['count', count]]) $(id).classList.toggle('on', !!on);
   applyWhen();
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && when === 'now') applyWhen(); });
@@ -132,7 +158,7 @@ async function findPlaces() {
     if (!places.length) toast('場所が見つかりませんでした。住所で検索するか、地図を長押しして目的地を選んでください。');
   } catch { toast('目的地を検索できませんでした。通信状態を確認してください。'); }
 }
-$('q').onfocus = () => setStop('full');
+$('q').onfocus = () => { if (!$('options').hidden) setMenu(false); setStop('full'); };
 $('q').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.target.blur(); findPlaces(); } };
 $('list').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -164,7 +190,7 @@ async function showPhoto(charger) {
 }
 
 // ── 詳細カード ──
-const padding = () => wide.matches ? { left: 380, top: 0, right: 0, bottom: 0 } : { left: 0, top: 0, right: 0, bottom: innerHeight * .46 };
+const padding = () => wide.matches ? { left: folded ? 0 : 380, top: 0, right: 0, bottom: 0 } : { left: 0, top: 0, right: 0, bottom: innerHeight * .46 };
 let cardRef = null; // いまのカードの場所（保存して、あとで開き直すための情報）
 const openRef = ref => {
   if (ref?.type === 'station') { const s = stations.find(s => s.id === ref.id); if (s) select(s); return !!s; }
@@ -173,6 +199,7 @@ const openRef = ref => {
   return false;
 };
 function select(s, move) {
+  if (s) reveal();
   target = s && s.coordinate; cardRef = s && { type: 'station', id: s.id }; showMarker(null); showTrip();
   selected = s; $('card').hidden = !s; $('finder').hidden = !!s;
   if (map.getLayer('selected')) map.setFilter('selected', ['==', ['get', 'id'], s ? s.id : '']);
@@ -197,7 +224,7 @@ const sameAt = (a, b) => !!a && !!b && a.latitude === b.latitude && a.longitude 
 const onDest = () => !!dest && sameAt(dest.target, target);
 const stops = () => dest && !onDest() ? [] : vias.filter(v => !sameAt(v.coordinate, target)); // いまのカードの場所へ行くときに通る経由地
 const setDest = d => { clearRoutes(); dest = d; showTrip(); };
-const closeCard = () => { if (onDest() && !routes.length && !vias.length && !dest.busy) dest = null; select(null); };
+const closeCard = () => { if (onDest() && !routes.length && !vias.length && !dest.busy) dest = null; select(null); if (peek) setFold(true); };
 // 経由地が変わったら、調べてあった経路を計算し直す
 const viasChanged = () => {
   const again = dest && (routes.length || dest.busy);
@@ -260,7 +287,7 @@ const at = c => c.latitude + ',' + c.longitude;
 const googleRoute = to => `https://www.google.com/maps/dir/?api=1${here ? '&origin=' + at(here) : ''}&destination=${to}${stops().length ? '&waypoints=' + encodeURIComponent(stops().map(v => at(v.coordinate)).join('|')) : ''}&travelmode=driving`;
 const goBox = to => `<div class="go"><a href="https://maps.apple.com/?daddr=${to}&dirflg=d">経路（Apple${stops().length ? '・経由なし' : ''}）</a><a href="${googleRoute(to)}">経路（Google）</a></div>`;
 function selectPlace(p, move) {
-  select(null); target = p.coordinate;
+  select(null); reveal(); target = p.coordinate;
   cardRef = p.kind ? { type: 'road', source: Object.keys(ROAD).find(n => roads[n].includes(p)), name: p.name, coordinate: target } : { type: 'place', name: p.name, coordinate: target };
   if (!dest && !p.kind) setDest({ name: p.name, target, ref: cardRef, open: () => selectPlace(p) }); // 検索・長押しで選んだ場所
   showMarker(onDest() ? null : target);
@@ -658,7 +685,7 @@ const tapRoute = p => {
   if (!same) routeIndex = reach.indexOf(near);
   // 別の場所のカードや一覧を見ていても、時間と料金の画面に戻す
   if (dest && !onDest()) dest.open();
-  if (stop !== 'mid') setStop('mid');
+  reveal(); if (stop !== 'mid') setStop('mid');
   showRoutes();
   const r = routes[routeIndex];
   if (onDest()) $('routes')?.querySelector(`[data-route="${routeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -722,7 +749,7 @@ let restored = false, keepTimer;
 const keepNow = () => {
   if (!restored) return; // 読み込みが終わる前に、空の状態で上書きしない
   const place = v => ({ name: v.name, ref: v.ref, stay: v.stay, coordinate: v.coordinate || v.target }), c = map.getCenter();
-  const state = { at: Date.now(), on: [...on], food: 1, filters: { when, until, park, count }, stay, stop, q: $('q').value, dest: dest && place(dest), vias: vias.map(place), card: target && cardRef, scroll: $('card').scrollTop,
+  const state = { at: Date.now(), on: [...on], food: 1, folded: folded || peek, filters: { when, until, park, count }, stay, stop, q: $('q').value, dest: dest && place(dest), vias: vias.map(place), card: target && cardRef, scroll: $('card').scrollTop,
     view: [c.lng, c.lat, map.getZoom(), map.getBearing()], here, routeIndex };
   const more = routes.more && { ...routes.more, best: routes.indexOf(routes.more.best), pool: null, busy: '' };
   // 計算が終わった経路だけを残す。線は shapes から作り直せるので省く
@@ -737,7 +764,10 @@ const saved = (() => { try { const s = JSON.parse(localStorage.getItem(KEEP)); r
 if (saved) { on.clear(); saved.on.forEach(n => on.add(n)); if (!saved.food) on.add('food'); } // お店を足す前に保存した状態なら、お店も表示する
 const restore = () => {
   const s = saved; restored = true; if (!s) return;
-  for (const id of ['when', 'until', 'park', 'count']) { $(id).value = String(s.filters[id]); $('filters').onchange(); }
+  const f = s.filters; if (f.when === 'all') f.when = f.until = '0'; // 前の版の「24時間」
+  const range = /^\d/.test(f.when);
+  $('when').value = range ? 'range' : f.when; $('park').value = f.park; $('count').value = String(f.count); $('filters').onchange();
+  if (range) { $('from').value = f.when; $('filters').onchange(); $('until').value = f.until || String((+f.when + 1) % 24); $('filters').onchange(); }
   $('q').value = s.q || ''; renderList(); applyFilter();
   stay = s.stay || stay; here ||= s.here;
   const reopenable = v => ({ ...v, open: () => { if (!openRef(v.ref)) selectPlace({ name: v.name, coordinate: v.coordinate }); } });
@@ -749,7 +779,7 @@ const restore = () => {
   }
   showTrip(); drawRoutes();
   if (s.card && openRef(s.card)) $('card').scrollTop = s.scroll;
-  setStop(s.stop);
+  setStop(s.stop); setFold(!!s.folded && !s.card); if (s.folded) peek = !!s.card;
   map.jumpTo({ center: s.view.slice(0, 2), zoom: s.view[2], bearing: s.view[3], padding: padding() });
 };
 

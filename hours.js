@@ -18,7 +18,6 @@ function openRanges(text, date) { // → [[開始分, 終了分], …]。読み�
   for (let i = 0; i < times.length; i += 2) out.push([times[i], times[i + 1] <= times[i] ? times[i + 1] + DAY : times[i + 1]]);
   return out;
 }
-const isAllDay = s => (openRanges(s.hours, new Date()) || []).some(([a, b]) => b - a >= DAY);
 // true: 時間内 / false: 時間外 / null: 不明
 function openAt(s, date) {
   const r = openRanges(s.hours, date); if (!r) return null;
@@ -33,4 +32,4 @@ function openThrough(s, from, to) {
   for (let t = +from; t < +to; t += 18e5) { const o = openAt(s, new Date(t)); if (o === false) return false; known ??= o; }
   return known;
 }
-if (typeof module !== 'undefined') module.exports = { openRanges, isAllDay, openAt, openThrough };
+if (typeof module !== 'undefined') module.exports = { openRanges, openAt, openThrough };

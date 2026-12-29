@@ -17,6 +17,9 @@
   - 点数・営業時間・定休日・駐車場は2026年12月に Web 検索の結果から書き写したもの。店や食べログのページでは確かめていない。3.7以上の全店ではない
   - 位置は Overture Maps の places と国土地理院の住所検索から。「喜一」（芦屋）は同名の店が2つあり特定できないので除いた
 - 駐車料金: `tools/build_parking.py`。充電会社の記載、supercharge.info の駐車区分、SA・PA・道の駅（無料）、充電器が敷地内にある駐車場の料金の有無（Overture Maps / © OpenStreetMap contributors, ODbL 1.0）の順に採用。わからないスポットは「情報なし」と表示する
+- RVパーク: `rvparks.json`（152件。公式の発表は2026年11月末で全国769件なので一部だけ。自動更新なし）
+  - Overture Maps（infrastructure・land_use は © OpenStreetMap contributors、ODbL。places も使用）で名前に「RVパーク」を含むものと、関西は Web 検索で住所が分かったもの（位置は国土地理院の住所検索と places で確認。番地まで決まらないものは除いた）
+  - 公式サイト（rv-park.jp）は利用規約で2次利用・複製を禁じているため、一覧は取り込まずリンクだけにしている
 - 台数は設置数。いまの空き状況を配信している公開データはないため表示していない
 - SA・PAと高速入口: `highway.json`。[Overture Maps](https://overturemaps.org) 2026-12-16.0 / © OpenStreetMap contributors（ODbL 1.0）を加工。`highway.json` も ODbL 1.0 で提供する
   - 入口は、一般道から高速の本線まで一方通行をたどって求めた位置（SA・PA内の合流路は除く）。地図上の接続点から名前を確認できないものは「〇〇付近の入口」と表示する

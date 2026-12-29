@@ -593,6 +593,25 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
 map.touchZoomRotate.enableRotation();
+// 2D＝真上から見る（傾きを止め、建物は平らな形で描く）。3D＝斜めから見て、建物を立体で描く。ボタンには切り替え先を書く
+let is2D = true;
+const showBuildings = () => {
+  if (!map.getLayer('building-3d')) return;
+  map.setLayoutProperty('building-3d', 'visibility', is2D ? 'none' : 'visible');
+  map.setLayerZoomRange('building', 13, is2D ? 24 : 14);
+};
+const setFlat = (on, move = true) => {
+  is2D = on; $('tilt').textContent = on ? '3D' : '2D';
+  $('tilt').setAttribute('aria-label', on ? '立体（3D）の地図に切り替え' : '真上から見る地図（2D）に切り替え');
+  showBuildings();
+  if (!on) map.setMaxPitch(60);
+  const lock = () => { if (is2D) map.setMaxPitch(0); };
+  if (!move) return lock();
+  map.easeTo(on ? { pitch: 0, bearing: 0, duration: 500 } : { pitch: 55, zoom: Math.max(map.getZoom(), 15), duration: 700 });
+  if (on) map.once('moveend', lock);
+};
+map.setMaxPitch(0);
+$('tilt').onclick = () => { setFlat(!is2D); keep(); };
 const geojson = (n, every) => ({ type: 'FeatureCollection', features: stations.filter(s => s.network === n && (every || usable(s))).map(s => ({
   type: 'Feature', geometry: { type: 'Point', coordinates: [s.coordinate.longitude, s.coordinate.latitude] },
   properties: { id: s.id, off: !!s.isSuspended } })) });
@@ -677,7 +696,7 @@ function addStations() {
   map.addLayer({ id: 'route-edge', type: 'line', source: 'routes', filter: main, layout: round, paint: { 'line-color': '#ffffff', 'line-width': 10 } });
   map.addLayer({ id: 'route-main', type: 'line', source: 'routes', filter: main, layout: round, paint: { 'line-color': '#0a7aff', 'line-width': 6 } });
   drawRoutes();
-  const font = ['Noto Sans Bold'];
+  const font = ['Noto Sans Bold']; showBuildings();
   for (const [name, image] of [['pin-off', pin('#74747a')], ...Object.keys(NET).flatMap(n => [['pin-' + n, pin(NET[n][2])], ['big-' + n, pin(NET[n][2], true)], ['badge-' + n, badge(NET[n][2])]])])
     if (!map.hasImage(name)) map.addImage(name, image, { pixelRatio: 2 });
   for (const n in SIGNS) if (!map.hasImage('sign-' + n)) map.addImage('sign-' + n, SIGNS[n](), { pixelRatio: 2 });
@@ -824,7 +843,7 @@ const keepNow = () => {
   if (!restored) return; // 読み込みが終わる前に、空の状態で上書きしない
   const place = v => ({ name: v.name, ref: v.ref, stay: v.stay, coordinate: v.coordinate || v.target }), c = map.getCenter();
   const state = { at: Date.now(), on: [...on], food: 1, fav: 1, folded: folded || peek, filters: { when, until, park, count }, stay, stop, q: $('q').value, dest: dest && place(dest), vias: vias.map(place), card: target && cardRef, scroll: $('card').scrollTop,
-    view: [c.lng, c.lat, map.getZoom(), map.getBearing()], here, routeIndex };
+    view: [c.lng, c.lat, map.getZoom(), map.getBearing(), is2D ? 0 : map.getPitch()], flat: is2D, here, routeIndex };
   const more = routes.more && { ...routes.more, best: routes.indexOf(routes.more.best), pool: null, busy: '' };
   // 計算が終わった経路だけを残す。線は shapes から作り直せるので省く
   const done = dest && !dest.busy && routes.length && routes.every(r => r.fee !== undefined) && { more: more?.best >= 0 ? more : null, routes: routes.map(({ line, ...r }) => r) };
@@ -854,7 +873,8 @@ const restore = () => {
   showTrip(); drawRoutes();
   if (s.card && openRef(s.card)) $('card').scrollTop = s.scroll;
   setStop(s.stop); setFold(!!s.folded && !s.card); if (s.folded) peek = !!s.card;
-  map.jumpTo({ center: s.view.slice(0, 2), zoom: s.view[2], bearing: s.view[3], padding: padding() });
+  setFlat(s.flat !== false, false);
+  map.jumpTo({ center: s.view.slice(0, 2), zoom: s.view[2], bearing: s.view[3], pitch: s.view[4] || 0, padding: padding() });
 };
 
 // ── 起動 ──

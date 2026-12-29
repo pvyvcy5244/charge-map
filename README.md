@@ -20,8 +20,9 @@
 - RVパーク: `rvparks.json`（152件。公式の発表は2026年11月末で全国769件なので一部だけ。自動更新なし）
   - Overture Maps（infrastructure・land_use は © OpenStreetMap contributors、ODbL。places も使用）で名前に「RVパーク」を含むものと、関西は Web 検索で住所が分かったもの（位置は国土地理院の住所検索と places で確認。番地まで決まらないものは除いた）
   - 公式サイト（rv-park.jp）は利用規約で2次利用・複製を禁じているため、一覧は取り込まずリンクだけにしている
-- スタバ ドライブスルー: `starbucks.json`（関西64件）、有名な銭湯: `sento.json`（関西28件）。どちらも Web 検索で調べた一部のお店で、自動更新なし。位置は Overture Maps places と国土地理院の住所検索
+- スタバ ドライブスルー: `starbucks.json`（関西64件）。Web 検索で調べた一部のお店で、自動更新なし。位置は Overture Maps places と国土地理院の住所検索
   - ドライブスルーの有無は公式の店舗ページの検索結果や紹介記事で確認できたものだけ。場所の分からなかった泉大津店・和歌山昭和通り店などは入れていない
+- 大阪の温泉: `onsen.json`（46件）。[ジョルダン温泉特集の大阪府のページ](https://sp.jorudan.co.jp/onsen/osaka/)に載っている施設。同サイトは内容の転載を禁じているため、紹介文・評価・営業時間は写さず、案内ページへのリンクにしている。位置は Overture Maps places と国土地理院の住所検索
 - 台数は設置数。いまの空き状況を配信している公開データはないため表示していない
 - SA・PAと高速入口: `highway.json`。[Overture Maps](https://overturemaps.org) 2026-12-16.0 / © OpenStreetMap contributors（ODbL 1.0）を加工。`highway.json` も ODbL 1.0 で提供する
   - 入口は、一般道から高速の本線まで一方通行をたどって求めた位置（SA・PA内の合流路は除く）。地図上の接続点から名前を確認できないものは「〇〇付近の入口」と表示する

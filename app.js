@@ -6,10 +6,10 @@ const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a5 5 0 0 0
 const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
-const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', food: '食べログ3.7以上', rv: 'RVパーク', sbux: 'スタバ ドライブスルー', sento: '有名な銭湯', rail: '電車' };
-const on = new Set([...Object.keys(NET), ...Object.keys(ROAD), 'fav'].filter(n => !['chademo', 'entrances', 'rail', 'rv', 'sbux', 'sento'].includes(n))); // チャデモ、高速入口、電車、RVパーク、スタバ、銭湯、高速の名前（names）、有料道路の名前（tolls）は最初は出さない
+const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', food: '食べログ3.7以上', rv: 'RVパーク', sbux: 'スタバ ドライブスルー', onsen: '大阪の温泉', rail: '電車' };
+const on = new Set([...Object.keys(NET), ...Object.keys(ROAD), 'fav'].filter(n => !['chademo', 'entrances', 'rail', 'rv', 'sbux', 'onsen'].includes(n))); // チャデモ、高速入口、電車、RVパーク、スタバ、温泉、高速の名前（names）、有料道路の名前（tolls）は最初は出さない
 let vias = [], dest = null, reopen = null; // 経由地、目的地 { name, target, open, busy, run }、いまのカードを開き直す関数
-let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], food: [], rv: [], sbux: [], sento: [], rail: [], tolls: [] };
+let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], food: [], rv: [], sbux: [], onsen: [], rail: [], tolls: [] };
 
 const toast = text => {
   $('toast').textContent = text; $('toast').hidden = false;
@@ -237,7 +237,7 @@ const padding = () => wide.matches ? { left: folded ? 0 : 380, top: 0, right: 0,
 let cardRef = null; // いまのカードの場所（保存して、あとで開き直すための情報）
 const openRef = ref => {
   if (ref?.type === 'station') { const s = stations.find(s => s.id === ref.id); if (s) select(s); return !!s; }
-  if (ref?.type === 'road') { const r = roads[ref.source].find(r => r.name === ref.name && sameAt(r.coordinate, ref.coordinate)); r ? selectRoad(r) : selectPlace(ref); return true; }
+  if (ref?.type === 'road') { const r = roads[ref.source]?.find(r => r.name === ref.name && sameAt(r.coordinate, ref.coordinate)); r ? selectRoad(r) : selectPlace(ref); return true; }
   if (ref?.type === 'place') { selectPlace(ref); return true; }
   return false;
 };
@@ -370,10 +370,11 @@ const readShops = data => data.map(([name, type, lat, lng, score, hours, closed,
 const LINKS = {
   rv: ['施設のページ', '公式サイトで探す', 'https://rv-park.jp/', '料金・電源・車の大きさの制限・予約は、このアプリではわかりません。行く前に施設か公式サイトで確認してください。'],
   sbux: ['お店の公式ページ', '公式の店舗検索', 'https://store.starbucks.co.jp/', '営業時間は、公式ページで確認してください。関西のドライブスルー店だけを載せています。'],
-  sento: ['', '', '', '営業時間と定休日はWeb検索で調べたもので、変わっていることがあります。行く前に確認してください。関西の銭湯だけを載せています。'],
+  onsen: ['施設の案内', '大阪の温泉の一覧', 'https://sp.jorudan.co.jp/onsen/osaka/', '営業時間・料金・休みの日は、案内のページ（ジョルダン）で確認してください。閉館していることもあるので、行く前に施設にも確認してください。'],
 };
 const readStarbucks = data => data.map(([name, lat, lng, address, url]) => ({ kind: 'sbux', name: 'スターバックス ' + name, label: name, coordinate: { latitude: lat, longitude: lng }, type: 'ドライブスルーのあるスターバックス', url, rows: [['住所', address]] }));
-const readSento = data => data.map(([name, lat, lng, address, hours, closed, note]) => ({ kind: 'sento', name, label: name, coordinate: { latitude: lat, longitude: lng }, type: '銭湯', rows: [['特徴', note], ['営業時間', hours || '確認できていません'], ['定休日', closed || '確認できていません'], ['住所', address]] }));
+const readOnsen = data => data.map(([name, lat, lng, address, id, rough]) => ({ kind: 'onsen', name, label: name, coordinate: { latitude: lat, longitude: lng }, type: '温泉', url: `https://sp.jorudan.co.jp/onsen/details/${id}/`,
+  rows: [['住所', address], ...(rough ? [['注意', '位置はおおよそです。行く前に確認してください。']] : [])] }));
 const readRv = data => data.map(([name, lat, lng, address, url, rough]) => ({ kind: 'rv', name, label: name, coordinate: { latitude: lat, longitude: lng }, type: '車中泊ができる駐車場', url,
   rows: [...(address ? [['場所', address]] : []), ...(rough ? [['注意', '位置はおおよそです。行く前に確認してください。']] : [])] }));
 const readSpots = data => {
@@ -658,7 +659,7 @@ const SIGNS = {
   food: () => sign('#b5179e', g => { g.fill(new Path2D('M19 13h2v8h1.500v-8h2v8H26v-8h2v9q0 3-3 4v16h-3V26q-3-1-3-4zM33 13q5 2 5 10v5h-2v14h-3z')); }),
   rv: () => sign('#0f766e', g => { g.fill(new Path2D('M12 18q0-3 3-3h19q3 0 3 3v4h3l5 7v7h-4a4 4 0 0 1-8 0H24a4 4 0 0 1-8 0h-4z')); g.fillStyle = '#0f766e'; g.fillRect(16, 19, 7, 6); g.fillRect(26, 19, 7, 6); }),
   sbux: () => sign('#1f6b34', g => { g.fill(new Path2D('M18 20h20l-2.6 22H20.6zM16 15h24v4H16zM20 12h16v2H20z')); g.fillStyle = '#1f6b34'; g.fillRect(19.6, 26, 16.8, 7); }),
-  sento: () => sign('#3b4fb8', g => { g.fill(new Path2D('M12 29h32q0 14-16 14T12 29z')); g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineCap = 'round'; for (const x of [20, 28, 36]) g.stroke(new Path2D(`M${x} 25q-4-3 0-6t0-6`)); }),
+  onsen: () => sign('#3b4fb8', g => { g.fill(new Path2D('M12 29h32q0 14-16 14T12 29z')); g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineCap = 'round'; for (const x of [20, 28, 36]) g.stroke(new Path2D(`M${x} 25q-4-3 0-6t0-6`)); }),
   rail: () => sign('#4a5261', g => { g.beginPath(); g.roundRect(18, 13, 20, 24, 6); g.fill(); g.fill(new Path2D('M20 38h4l-3 5h-4zM36 38h-4l3 5h4z')); g.fillStyle = '#4a5261'; g.fillRect(21, 18, 14, 8); g.beginPath(); g.arc(23.5, 32, 2, 0, 7); g.arc(32.500, 32, 2, 0, 7); g.fill(); }),
   entrances: () => sign('#0b7a4b', g => g.fill(new Path2D('M28 14 41 28H33V42H23V28H15z'))),
 };
@@ -705,7 +706,7 @@ function addStations() {
   }
   const roadLayer = (id, source, minzoom, named, filter) => map.addLayer({ id, type: 'symbol', source, minzoom, ...(filter && { filter }),
     layout: { 'icon-image': 'sign-' + (id === 'sa-pin' ? 'sa' : source), 'icon-size': source === 'entrances' ? ['interpolate', ['linear'], ['zoom'], 10.5, .55, 12, .7, 14, 1] : ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-padding': 0, 'icon-allow-overlap': source === 'sapa' ? ['step', ['zoom'], false, 11, true] : false, 'text-field': inTurn(named, ['get', 'label']), 'text-font': font, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true, 'text-max-width': 9 },
-    paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'], food: ['#8f0f7c', '#ff9fec'], rv: ['#0b5d56', '#7fe0d4'], sbux: ['#1a5a2b', '#93dba4'], sento: ['#303f98', '#b4c0ff'], rail: ['#333a47', '#d5dae3'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
+    paint: { 'text-color': { sapa: ['#174a96', '#a9ccff'], entrances: ['#086040', '#8fe0b8'], best: ['#a83208', '#ffb38f'], sights: ['#7a4505', '#f0c27a'], food: ['#8f0f7c', '#ff9fec'], rv: ['#0b5d56', '#7fe0d4'], sbux: ['#1a5a2b', '#93dba4'], onsen: ['#303f98', '#b4c0ff'], rail: ['#333a47', '#d5dae3'] }[source][dark.matches ? 1 : 0], 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
   GREENS.forEach((c, i) => { if (!map.hasImage('way-' + i)) map.addImage('way-' + i, plate(c[2]), { pixelRatio: 2, stretchX: [[14, 18]], stretchY: [[14, 18]], content: [8, 6, 24, 26] }); });
   map.addSource('names', { type: 'geojson', data: nameData() });
   // 札は広域ではまばらに、拡大するほど多く出す
@@ -723,7 +724,7 @@ function addStations() {
   roadLayer('food-pin', 'food', 8.5, 11.5);
   roadLayer('rv-pin', 'rv', 5, 10.5);
   roadLayer('sbux-pin', 'sbux', 6, 11);
-  roadLayer('sento-pin', 'sento', 6, 11);
+  roadLayer('onsen-pin', 'onsen', 6, 11);
   roadLayer('rail-big', 'rail', 10.3, 11, ['>=', ['get', 'big'], 3]);
   roadLayer('entrances-pin', 'entrances', 10.5, 12);
   roadLayer('pa-pin', 'sapa', 9.5, 10.5, ['!', ['get', 'sa']]);
@@ -744,7 +745,7 @@ function addStations() {
     paint: { 'text-color': dark.matches ? '#ffd96b' : '#7a5200', 'text-halo-color': dark.matches ? '#1c1d20' : '#fff', 'text-halo-width': 1.6 } });
   applyFilter();
 }
-const ROAD_PIN = { 'rail-pin': 'rail', 'rail-big': 'rail', 'sights-pin': 'sights', 'best-pin': 'best', 'food-pin': 'food', 'rv-pin': 'rv', 'sbux-pin': 'sbux', 'sento-pin': 'sento', 'entrances-pin': 'entrances', 'pa-pin': 'sapa', 'sa-pin': 'sapa' };
+const ROAD_PIN = { 'rail-pin': 'rail', 'rail-big': 'rail', 'sights-pin': 'sights', 'best-pin': 'best', 'food-pin': 'food', 'rv-pin': 'rv', 'sbux-pin': 'sbux', 'onsen-pin': 'onsen', 'entrances-pin': 'entrances', 'pa-pin': 'sapa', 'sa-pin': 'sapa' };
 function applyFilter() {
   showRail();
   for (const l of ['rail-local', 'rail-fast', 'rail-name']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on.has('rail') ? 'visible' : 'none');
@@ -854,7 +855,7 @@ addEventListener('pagehide', keepNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
 map.on('moveend', keep);
 const saved = (() => { try { const s = JSON.parse(localStorage.getItem(KEEP)); return s && Date.now() - s.at < KEEP_MS ? s : null; } catch { return null; } })();
-if (saved) { on.clear(); saved.on.forEach(n => on.add(n)); if (!saved.food) on.add('food'); if (!saved.fav) on.add('fav'); } // お店を足す前に保存した状態なら、お店も表示する
+if (saved) { on.clear(); saved.on.forEach(n => on.add(n === 'sento' ? 'onsen' : n)); if (!saved.food) on.add('food'); if (!saved.fav) on.add('fav'); } // お店を足す前に保存した状態なら、お店も表示する
 const restore = () => {
   const s = saved; restored = true; if (!s) return;
   const f = s.filters; if (f.when === 'all') f.when = f.until = '0'; // 前の版の「24時間」
@@ -893,7 +894,7 @@ dark.addEventListener('change', () => loadStyle().catch(() => {}));
   fetch('toll_names.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { roads.tolls = d; map.getSource('tolls')?.setData(tollData()); hideTollLabels(); }).catch(() => toast('有料道路の名前を読み込めませんでした。')),
   fetch('spots.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { Object.assign(roads, readSpots(d)); for (const n of ['best', 'sights']) map.getSource(n)?.setData(roadData(n)); }).catch(() => toast('観光名所を読み込めませんでした。')),
   fetch('shops.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { roads.food = readShops(d); map.getSource('food')?.setData(roadData('food')); }).catch(() => toast('お店を読み込めませんでした。')),
-  ...[['rv', 'rvparks.json', readRv, 'RVパーク'], ['sbux', 'starbucks.json', readStarbucks, 'スターバックス'], ['sento', 'sento.json', readSento, '銭湯']].map(([n, file, read, label]) =>
+  ...[['rv', 'rvparks.json', readRv, 'RVパーク'], ['sbux', 'starbucks.json', readStarbucks, 'スターバックス'], ['onsen', 'onsen.json', readOnsen, '温泉']].map(([n, file, read, label]) =>
     fetch(file).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { roads[n] = read(d); map.getSource(n)?.setData(roadData(n)); }).catch(() => toast(label + 'を読み込めませんでした。')))];
   showJapan({ duration: 0 });
   await loadStyle().catch(() => { toast('地図を読み込めませんでした。通信状態を確認して、再読み込みしてください。'); });

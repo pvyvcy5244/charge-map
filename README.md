@@ -23,6 +23,7 @@
 - スタバ ドライブスルー: `starbucks.json`（関西64件）。Web 検索で調べた一部のお店で、自動更新なし。位置は Overture Maps places と国土地理院の住所検索
   - ドライブスルーの有無は公式の店舗ページの検索結果や紹介記事で確認できたものだけ。場所の分からなかった泉大津店・和歌山昭和通り店などは入れていない
 - 温泉: `onsen.json`（81件）。大阪の46件と、極楽湯グループの株主優待券が使える店（全国37店。うち茨木店・堺泉北店は大阪の46件と同じ店）。優待の可否は[公式の店舗一覧](https://www.gokurakuyu.ne.jp/tempo/)の「優待」マーク、枚数は[株主優待制度](https://www.gokurakuyu-holdings.co.jp/ir/shareholders.html)（2026年11月16日現在）で確認。大阪の46件は、[ジョルダン温泉特集の大阪府のページ](https://sp.jorudan.co.jp/onsen/osaka/)に載っている施設。同サイトは内容の転載を禁じているため、紹介文・評価・営業時間は写さず、案内ページへのリンクにしている。位置は Overture Maps places と国土地理院の住所検索
+- コインパーキング: `coin_parking.json`（関西の約6,800件。表示したときだけ読み込む）。Overture Maps の infrastructure（© OpenStreetMap contributors、ODbL）で有料かコインパーキングの会社のものと、places で会社名の付いたもの。月極・関係者用・自転車用・予約制は除く。料金はほとんど載っていない。作り方は `tools/build_coin_parking.py`
 - 台数は設置数。いまの空き状況を配信している公開データはないため表示していない
 - SA・PAと高速入口: `highway.json`。[Overture Maps](https://overturemaps.org) 2026-12-16.0 / © OpenStreetMap contributors（ODbL 1.0）を加工。`highway.json` も ODbL 1.0 で提供する
   - 入口は、一般道から高速の本線まで一方通行をたどって求めた位置（SA・PA内の合流路は除く）。地図上の接続点から名前を確認できないものは「〇〇付近の入口」と表示する

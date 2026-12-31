@@ -20,7 +20,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:p
 #q{flex:none;height:44px;border:0;border-radius:11px;background:var(--fill);padding:0 14px;width:100%}
 #chips{flex:none;display:flex;flex-wrap:wrap;gap:6px 5px;margin:6px 0 0}
 #chips button{border-radius:22px;padding:0 9px;font-size:13px;font-weight:700;background:var(--fill)}#chips [aria-pressed=true]{background:var(--c);color:#fff}
-.supercharger{--c:var(--red)}.flash{--c:var(--blue)}.chademo{--c:#17804a}.place{--c:#8a3ab9}.sapa{--c:#1f5fbf}.entrances{--c:#0b7a4b}.names{--c:#146237}.best{--c:#d9480f}.sights{--c:#a8620a}.food{--c:#b5179e}.rv{--c:#0f766e}.sbux{--c:#1f6b34}.onsen{--c:#3b4fb8}.rail{--c:#4a5261}.fav{--c:#946200}.tolls{--c:#1454b8}.off{--c:#74747a}
+.supercharger{--c:var(--red)}.flash{--c:var(--blue)}.chademo{--c:#17804a}.place{--c:#8a3ab9}.sapa{--c:#1f5fbf}.entrances{--c:#0b7a4b}.names{--c:#146237}.best{--c:#d9480f}.sights{--c:#a8620a}.food{--c:#b5179e}.rv{--c:#0f766e}.sbux{--c:#1f6b34}.onsen{--c:#3b4fb8}.coin{--c:#33363d}.rail{--c:#4a5261}.fav{--c:#946200}.tolls{--c:#1454b8}.off{--c:#74747a}
 h2{font-size:18px;margin:14px 0 6px}
 #scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #list button{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -65,3 +65,4 @@ h3{font-size:14px;color:var(--sub);margin:14px 0 2px}
 @media(prefers-reduced-motion:reduce){#sheet,#fold{transition:none}}
 #star{width:40px;min-height:40px;margin-top:-4px;padding:0;font-size:27px;line-height:1;color:var(--sub)}#star[aria-pressed=true]{color:light-dark(#e09a00,#ffc83d)}
 .saved{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line)}#list .saved button{border:0}#list .saved [data-fav]{grid-template-columns:34px 1fr auto}#list .saved [data-drop]{display:block;width:auto;padding:0 12px;margin-left:10px;min-height:38px;border-radius:19px;background:var(--fill);color:light-dark(#b3261e,#ff9a92);font-size:13px;font-weight:700}#list .saved.gone [data-drop]{color:var(--link)}.saved.gone [data-fav]{opacity:.45}.dot.fav{font-size:19px;color:#ffd54a}
+#chips .coin[aria-pressed=true]{background:#ffd21f;color:#222}

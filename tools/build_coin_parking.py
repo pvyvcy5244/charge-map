@@ -1,8 +1,9 @@
 # 関西のコインパーキング（coin_parking.json）を Overture Maps から作る。
-# 使い方: build_coin_parking.py park.parquet places.json 出力
+# 使い方: build_coin_parking.py park.parquet places.json 出力 住所一覧.csv
 #   park.parquet … tools/highway/1_download.py park の出力（OpenStreetMap contributors, ODbL）
 #   places.json … Overture places の関西分。1件 = [検索用の名前, 名前, 地域, 住所, 緯度, 経度, 電話, 確からしさ, …]
-import sys, json, re, struct, math, collections, unicodedata
+#   住所一覧.csv … geolonia/japanese-addresses の latest.csv（CC BY 4.0）。タイムズの駐車場がどの市区町村かを決める
+import csv, sys, json, re, struct, math, collections, unicodedata
 import pyarrow.parquet as pq
 inside = lambda y, x: 33.4 < y < 35.8 and 134.25 < x < 136.45
 def center(w):  # WKB の点・線・面（最初の輪）の、外接する四角形の中心
@@ -50,6 +51,14 @@ for p in json.load(open(sys.argv[2])):
     if a:
         if len(n) > len(a[0]) and (not a[0] or brand(n) == a[0]): a[0] = n
     else: a = [n, round(y, 5), round(x, 5), 0, '', '', '']; keep.append(a); put(a)
+# タイムズには市区町村の番号を付ける（公式サイトの、その市・区のページを開くため）。近い町5つの多数決
+towns = collections.defaultdict(list)
+for r in csv.DictReader(open(sys.argv[4], encoding='utf8')):
+    if r['緯度'] and inside(float(r['緯度']), float(r['経度'])): towns[round(float(r['緯度']) * 50), round(float(r['経度']) * 50)].append(('', float(r['緯度']), float(r['経度']), r['市区町村コード'], r['市区町村名']))
+for a in keep:
+    if not re.match('タイムズ|times', a[0], re.I): continue
+    c = [t for i in range(-2, 3) for j in range(-2, 3) for t in towns[round(a[1] * 50) + i, round(a[2] * 50) + j]]
+    c.sort(key=lambda t: far(a, t[1], t[2])); a.append(collections.Counter(t[3] for t in c[:5]).most_common(1)[0][0] if c else '')
 for a in keep:
     while a and a[-1] in ('', 0) and len(a) > 3: a.pop()
 keep.sort(key=lambda a: (-a[1], a[2]))

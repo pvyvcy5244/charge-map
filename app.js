@@ -357,7 +357,7 @@ function selectRoad(r) {
       : '<small>このアプリのデータでは、ここに急速充電は見つかりません。</small>';
     box.onclick = openSpot;
   } else if (r.kind === 'spot' || r.kind === 'food' || r.kind in LINKS || r.kind === 'rail') {
-    if (LINKS[r.kind]) { const [own, all, url, note] = LINKS[r.kind], link = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`; box.innerHTML += `<div class="go food">${r.url ? link(r.url, own) : ''}${url ? link(url, all) : ''}</div><small>${note}</small>`; }
+    if (LINKS[r.kind]) { const [own, all, every, note] = LINKS[r.kind], url = r.more || every, link = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`; box.innerHTML += `<div class="go food">${r.url ? link(r.url, own) : ''}${url ? link(url, all) : ''}</div><small>${r.hint || ''}${note}</small>`; }
     if (r.kind === 'food') box.innerHTML += (r.url ? `<div class="go food"><a href="${esc(r.url)}" target="_blank" rel="noopener">${r.url.includes('//tabelog.com') ? '食べログで見る' : 'お店の情報を見る'}</a></div>` : '') + '<small>点数・営業時間・定休日・駐車場は、2026年12月にネット検索で調べたものです。変わっていることがあり、年末年始は特に違うことがあります。行く前にお店に確認してください。</small>';
     const near = stations.filter(s => on.has(s.network) && usable(s) && !s.isSuspended).map(s => [s, meters(r.coordinate, s.coordinate)]).filter(([, d]) => d < 5000).sort((a, b) => a[1] - b[1]).slice(0, 4);
     box.innerHTML += near.length ? '<h3>近くの急速充電（直線距離）</h3>' + near.map(([s, d]) => spotButton(s, km(d))).join('') : '<small>5km以内に急速充電は見つかりません（絞り込み中の条件で）。</small>';
@@ -369,15 +369,20 @@ const readShops = data => data.map(([name, type, lat, lng, score, hours, closed,
   rows: [['点数', `${score.toFixed(2)}（${/食べログ以外/.test(note) ? '参考' : '食べログ'}）`], ['営業時間', hours || '不明'], ['定休日', closed || '不明'], ['駐車場', parking || '不明'], ...(note ? [['注意', note]] : [])] }));
 // カードの公式ページへのボタンと注意書き: [この場所のボタン, 全体のボタン, 全体のURL, 注意書き]
 const LINKS = {
-  coin: ['', '', '', '料金・満車か・車の大きさの制限は、変わったり載っていなかったりします。現地の看板か「Googleマップで見る」で確認してください。なくなっている駐車場もあります。'],
+  coin: ['料金・空きを見る', '名前で探す', '', '料金・満車か・車の大きさの制限は、変わったり載っていなかったりします。現地の看板か「Googleマップで見る」で確認してください。なくなっている駐車場もあります。'],
   rv: ['施設のページ', '公式サイトで探す', 'https://rv-park.jp/', '料金・電源・車の大きさの制限・予約は、このアプリではわかりません。行く前に施設か公式サイトで確認してください。'],
   sbux: ['お店の公式ページ', '公式の店舗検索', 'https://store.starbucks.co.jp/', '営業時間は、公式ページで確認してください。関西のドライブスルー店だけを載せています。'],
   onsen: ['施設の案内', '', '', '営業時間・料金・休みの日は、案内のページで確認してください。優待券が使えるお店と枚数は2026年11月の公式情報です。変わることがあるので、行く前にお店にも確認してください。'],
 };
 // 名前がないものや、運営者の名前だけのものは「有料駐車場」にする
-const readCoin = data => data.map(([title, lat, lng, cap, hours, price, height]) => {
+// city=タイムズだけに付けた市区町村番号。公式サイトは読めず（自動アクセス拒否・転載禁止）個別ページの番号が分からないので、市・区のページを開く
+const PREF = { 18: 'fukui', 21: 'gifu', 24: 'mie', 25: 'shiga', 26: 'kyoto', 27: 'osaka', 28: 'hyogo', 29: 'nara', 30: 'wakayama', 33: 'okayama', 36: 'tokushima', 37: 'kagawa' };
+const readCoin = data => data.map(([title, lat, lng, cap, hours, price, height, city]) => {
   const named = /タイムズ|パーク|パーキング|駐車|パラカ|コイン|park|zone/i.test(title), name = named ? title : '有料駐車場';
-  return { kind: 'coin', name, label: name, coordinate: { latitude: lat, longitude: lng }, type: 'コインパーキング・有料駐車場',
+  const pref = city && PREF[city.slice(0, 2)], known = pref && !/^(タイムズ|times)$/i.test(title);
+  const times = pref ? { url: `https://times-info.net/P${city.slice(0, 2)}-${pref}/C${city.slice(2)}/`, more: known ? 'https://www.google.com/search?q=' + encodeURIComponent(`site:times-info.net ${title.replace(/駐車場$/, '')} 料金`) : '',
+    hint: `「料金・空きを見る」は、タイムズ公式の、この市・区の駐車場のページを開きます。そこからこの場所を選んでください。` } : {};
+  return { kind: 'coin', ...times, name, label: name, coordinate: { latitude: lat, longitude: lng }, type: 'コインパーキング・有料駐車場',
     rows: [['料金の情報', price || '載っていません'], ['台数', cap && cap + '台'], ['利用時間', hours], ['高さの制限', height && (/m/.test(height) ? height : height + 'm')], ['運営', !named && title]].filter(r => r[1]) };
 });
 const readStarbucks = data => data.map(([name, lat, lng, address, url]) => ({ kind: 'sbux', name: 'スターバックス ' + name, label: name, coordinate: { latitude: lat, longitude: lng }, type: 'ドライブスルーのあるスターバックス', url, rows: [['住所', address]] }));

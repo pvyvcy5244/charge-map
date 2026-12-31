@@ -6,7 +6,7 @@ const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a5 5 0 0 0
 const JAPAN = [[127.5, 26], [146, 45.6]];
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const wide = matchMedia('(min-width:760px)');
-const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', food: '食べログ3.7以上', rv: 'RVパーク', sbux: 'スタバ ドライブスルー', onsen: '大阪の温泉', rail: '電車' };
+const ROAD = { sapa: 'SA・PA', entrances: '高速入口', best: 'おすすめ', sights: '観光名所', food: '食べログ3.7以上', rv: 'RVパーク', sbux: 'スタバ ドライブスルー', onsen: '温泉・極楽湯', rail: '電車' };
 const on = new Set([...Object.keys(NET), ...Object.keys(ROAD), 'fav'].filter(n => !['chademo', 'entrances', 'rail', 'rv', 'sbux', 'onsen'].includes(n))); // チャデモ、高速入口、電車、RVパーク、スタバ、温泉、高速の名前（names）、有料道路の名前（tolls）は最初は出さない
 let vias = [], dest = null, reopen = null; // 経由地、目的地 { name, target, open, busy, run }、いまのカードを開き直す関数
 let when = '', until = '', park = '', count = 0, stations = [], here = null, selected = null, toastTimer, places = [], routes = [], routeIndex = 0, target = null, roads = { sapa: [], entrances: [], names: [], best: [], sights: [], food: [], rv: [], sbux: [], onsen: [], rail: [], tolls: [] };
@@ -370,11 +370,12 @@ const readShops = data => data.map(([name, type, lat, lng, score, hours, closed,
 const LINKS = {
   rv: ['施設のページ', '公式サイトで探す', 'https://rv-park.jp/', '料金・電源・車の大きさの制限・予約は、このアプリではわかりません。行く前に施設か公式サイトで確認してください。'],
   sbux: ['お店の公式ページ', '公式の店舗検索', 'https://store.starbucks.co.jp/', '営業時間は、公式ページで確認してください。関西のドライブスルー店だけを載せています。'],
-  onsen: ['施設の案内', '大阪の温泉の一覧', 'https://sp.jorudan.co.jp/onsen/osaka/', '営業時間・料金・休みの日は、案内のページ（ジョルダン）で確認してください。閉館していることもあるので、行く前に施設にも確認してください。'],
+  onsen: ['施設の案内', '', '', '営業時間・料金・休みの日は、案内のページで確認してください。優待券が使えるお店と枚数は2026年11月の公式情報です。変わることがあるので、行く前にお店にも確認してください。'],
 };
 const readStarbucks = data => data.map(([name, lat, lng, address, url]) => ({ kind: 'sbux', name: 'スターバックス ' + name, label: name, coordinate: { latitude: lat, longitude: lng }, type: 'ドライブスルーのあるスターバックス', url, rows: [['住所', address]] }));
-const readOnsen = data => data.map(([name, lat, lng, address, id, rough]) => ({ kind: 'onsen', name, label: name, coordinate: { latitude: lat, longitude: lng }, type: '温泉', url: `https://sp.jorudan.co.jp/onsen/details/${id}/`,
-  rows: [['住所', address], ...(rough ? [['注意', '位置はおおよそです。行く前に確認してください。']] : [])] }));
+// ticket=極楽湯の株主優待券が使えるか（極楽湯のお店だけ）。使えるお店は地図の名前に［優待］を付ける
+const readOnsen = data => data.map(([name, lat, lng, address, url, rough, ticket]) => ({ kind: 'onsen', name, label: name + (ticket?.startsWith('使えます') ? '［優待］' : ''), coordinate: { latitude: lat, longitude: lng }, type: '温泉・温浴施設', url,
+  rows: [...(ticket ? [['極楽湯の株主優待券', ticket]] : []), ['住所', address], ...(rough ? [['注意', '位置はおおよそです。行く前に確認してください。']] : [])] }));
 const readRv = data => data.map(([name, lat, lng, address, url, rough]) => ({ kind: 'rv', name, label: name, coordinate: { latitude: lat, longitude: lng }, type: '車中泊ができる駐車場', url,
   rows: [...(address ? [['場所', address]] : []), ...(rough ? [['注意', '位置はおおよそです。行く前に確認してください。']] : [])] }));
 const readSpots = data => {
